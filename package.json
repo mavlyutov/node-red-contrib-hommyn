@@ -1,0 +1,38 @@
+{
+  "name": "node-red-contrib-hommyn",
+  "version": "0.1.0-alpha.1",
+  "description": "Local Syncleo UDP devices for Node-RED",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "node-red",
+    "hommyn",
+    "syncleo"
+  ],
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "node-red": {
+    "nodes": {
+      "hommyn": "dist/hommyn.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc && node -e \"require('node:fs').copyFileSync('src/hommyn.html','dist/hommyn.html')\"",
+    "test": "npm run build && node --test test/*.test.cjs",
+    "prepack": "npm run build",
+    "discover": "node dist/discovery.js"
+  },
+  "dependencies": {
+    "multicast-dns": "^7.2.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/multicast-dns": "^7.2.4",
+    "typescript": "~5.9.3",
+    "prettier": "^3.6.2"
+  }
+}

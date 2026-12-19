@@ -1,0 +1,185 @@
+type State = Record<string, string | number | boolean>;
+type Profile = {
+  name: string;
+  modes: string[];
+  temperature: [number, number];
+  speeds: [number, number];
+  switches: Record<string, number>;
+  programs: Record<number, Record<string, [number, number]>>; // offset and upper limit, 1 means boolean
+};
+export const profiles: Record<number, Profile> = {
+  69: {
+    name: "Breezer",
+    modes: ["off", "manual", "auto", "night", "turbo", "ventilation"],
+    temperature: [5, 25],
+    speeds: [1, 7],
+    switches: { autoOffBacklight: 28, sound: 9, childLock: 30 },
+    programs: { 1: { nightSpeed: [1, 3] } },
+  },
+  15: {
+    name: "AC",
+    modes: ["off", "auto", "cool", "dry", "heat", "fan"],
+    temperature: [16, 30],
+    speeds: [0, 5],
+    switches: { backlight: 28, ionization: 24, night: 50, turbo: 49 },
+    programs: {
+      0: {
+        swingHorizontal: [0, 6],
+        swingVertical: [1, 6],
+        energySaving: [2, 1],
+        freezeProtection: [3, 1],
+      },
+      1: { selfClean: [0, 1] },
+    },
+  },
+};
+function numberIn(value: unknown, min: number, max: number) {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < min ||
+    value > max
+  )
+    throw new Error("Expected integer " + min + "…" + max);
+  return value;
+}
+function flag(v: unknown) {
+  if (typeof v !== "boolean") throw new Error("Expected boolean");
+  return Number(v);
+}
+function decimal(b: Buffer) {
+  const i = b.readInt8(1),
+    f = b[2];
+  return (Math.abs(i) + (f & 127) / 100) * (i < 0 || f & 128 ? -1 : 1);
+}
+export class DeviceState {
+  values: State = {};
+  private programs = new Map<number, Buffer>();
+  private profile: Profile | undefined;
+  constructor(readonly type: number) {
+    this.profile = profiles[type];
+  }
+  receive(data: Buffer): boolean {
+    if (data.length < 2) return false;
+    const p = this.profile,
+      code = data[0],
+      v = data[1],
+      s = this.values;
+    const prev = JSON.stringify(s);
+    if (code === 1) {
+      s.modeCode = v;
+      if (p) {
+        s.mode = p.modes[v] ?? "unknown";
+        s.power = v !== 0;
+      }
+    } else if ((code === 2 || code === 20 || code === 19) && data.length >= 3) {
+      s[
+        code === 2
+          ? "targetTemperature"
+          : code === 20
+            ? "currentTemperature"
+            : "humidity"
+      ] = decimal(data);
+    } else if (code === 7) s.errorCode = v;
+    else if (code === 15) s.speed = v;
+    else if ((code === 22 || code === 32) && data.length >= 3)
+      s[code === 22 ? "co2" : "pm25"] = data.readUInt16LE(1);
+    else if (code === 34)
+      s.filterRemaining = data.length >= 3 ? data.readUInt16LE(1) : v;
+    else if (code === 66 && p) {
+      const group = data.subarray(2);
+      this.programs.set(v, Buffer.from(group));
+      if (this.type === 69 && v === 0 && group.length >= 2) {
+        s.heaterInstalled = !!group[0];
+        s.co2Installed = !!group[1];
+      }
+      if (this.type === 69 && v === 1 && group.length >= 3)
+        s.damperState = group[2];
+      for (const [name, [offset, max]] of Object.entries(p.programs[v] ?? {})) {
+        if (offset < group.length)
+          s[name] = max === 1 ? !!group[offset] : group[offset];
+      }
+    } else if (p) {
+      for (const [name, id] of Object.entries(p.switches))
+        if (code === id) s[name] = !!v;
+    }
+    return JSON.stringify(s) !== prev;
+  }
+  commands(input: unknown): Buffer[] {
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      !Object.keys(input).length
+    )
+      throw new Error("Expected command object");
+    const p = this.profile;
+    if (!p) throw new Error("Read-only profile");
+    const fields = new Map(Object.entries(input));
+    const out: Buffer[] = [];
+    const power = fields.get("power");
+    let mode = fields.get("mode");
+    if (fields.has("power")) {
+      flag(power);
+      if (fields.has("mode") && power === (mode === "off"))
+        throw new Error("Conflicting power and mode");
+      if (!power) mode = "off";
+      else if (!fields.has("mode") && !this.values.power) mode = p.modes[1];
+      fields.delete("power");
+    }
+    if (mode !== undefined || fields.has("mode")) {
+      const id = p.modes.indexOf(mode as string);
+      if (id < 0) throw new Error("Unknown mode");
+      if (
+        this.type === 69 &&
+        mode === "auto" &&
+        this.values.co2Installed === false
+      )
+        throw new Error("No CO2 module");
+      out.push(Buffer.of(1, id));
+      fields.delete("mode");
+    }
+    if (fields.has("speed")) {
+      if (this.type === 69 && (mode ?? this.values.mode) !== "manual")
+        throw new Error("Speed requires manual mode");
+      out.push(Buffer.of(15, numberIn(fields.get("speed"), ...p.speeds)));
+      fields.delete("speed");
+    }
+    if (fields.has("targetTemperature")) {
+      if (this.type === 69 && this.values.heaterInstalled === false)
+        throw new Error("No heater module");
+      out.push(
+        Buffer.of(
+          2,
+          numberIn(fields.get("targetTemperature"), ...p.temperature),
+          0,
+        ),
+      );
+      fields.delete("targetTemperature");
+    }
+    for (const [name, id] of Object.entries(p.switches)) {
+      if (!fields.has(name)) continue;
+      out.push(Buffer.of(id, flag(fields.get(name))));
+      fields.delete(name);
+    }
+    // Preserve other fields in the current group, including firmware-specific extensions.
+    for (const [index, group] of Object.entries(p.programs)) {
+      let patch: Buffer | undefined;
+      for (const [name, [offset, max]] of Object.entries(group)) {
+        if (!fields.has(name)) continue;
+        const snapshot = this.programs.get(Number(index));
+        if (!snapshot || offset >= snapshot.length)
+          throw new Error("Missing program snapshot");
+        patch ??= Buffer.from(snapshot);
+        patch[offset] =
+          max === 1
+            ? flag(fields.get(name))
+            : numberIn(fields.get(name), name === "nightSpeed" ? 1 : 0, max);
+        fields.delete(name);
+      }
+      if (patch) out.push(Buffer.concat([Buffer.of(66, Number(index)), patch]));
+    }
+    if (fields.size) throw new Error("Unknown or read-only property");
+    return out;
+  }
+}

@@ -1,0 +1,66 @@
+<script type="text/javascript">
+RED.nodes.registerType("hommyn-config",{
+ category:"config",
+ defaults:{
+  name:{value:""},
+  mac:{value:"",required:true},
+  fingerprint:{value:"",required:true},
+  readOnly:{value:true}
+ },
+ credentials:{link:{type:"password",required:true}},
+ label:function(){return this.name||this.mac||"Hommyn"},
+ oneditprepare:function(){
+  const select=$("#hommyn-discovered"),hint=$("#hommyn-hint")
+  const mac=$("#node-config-input-mac"),fingerprint=$("#node-config-input-fingerprint")
+  const button=$("#hommyn-refresh")
+  button.on("click",function(e){
+   e.preventDefault()
+   button.prop("disabled",true)
+   hint.text("Поиск по mDNS…")
+   select.empty().append(new Option("Выберите устройство",""))
+   $.getJSON("hommyn/discover").done(function(rows){
+    for(const d of rows){
+     const option=new Option(d.profile+" · "+d.ip+" · type "+d.type+" · v"+d.protocol,d.mac)
+     $(option).data("device",d)
+     select.append(option)
+    }
+    hint.text(rows.length?"Найдено устройств — "+rows.length:"Нет объявлений Syncleo. Проверьте сеть Node-RED.")
+   }).fail(function(){hint.text("Ошибка поиска. Проверьте сеть и права редактора.")})
+    .always(function(){button.prop("disabled",false)})
+  })
+  select.on("change",function(){
+   const d=$(this).find(":selected").data("device")
+   if(!d)return
+   mac.val(d.mac).trigger("change")
+   fingerprint.val(d.fingerprint).trigger("change")
+   hint.text("Ключ SHA-256 · "+d.fingerprint.slice(0,16)+"…")
+  })
+ }
+})
+RED.nodes.registerType("hommyn-device",{
+ category:"network",color:"#95CFCD",icon:"bridge.svg",
+ defaults:{name:{value:""},device:{value:"",type:"hommyn-config",required:true}},
+ inputs:1,outputs:2,outputLabels:["State","Events"],paletteLabel:"Hommyn Device",
+ label:function(){return this.name||"Hommyn Device"}
+})
+</script>
+<script type="text/html" data-template-name="hommyn-config">
+ <div class="form-row"><label for="node-config-input-name">Имя</label><input type="text" id="node-config-input-name"></div>
+ <div class="form-row"><label>Syncleo</label><button class="red-ui-button" id="hommyn-refresh">Найти устройства</button></div>
+ <div class="form-row"><label for="hommyn-discovered">Устройство</label><select id="hommyn-discovered" style="width:70%"></select></div>
+ <div class="form-row"><label for="node-config-input-mac">MAC</label><input type="text" readonly id="node-config-input-mac"></div>
+ <input type="hidden" id="node-config-input-fingerprint">
+ <div id="hommyn-hint" class="form-row"></div>
+ <div class="form-row"><label for="node-config-input-link">Share URL</label><input id="node-config-input-link" type="password" autocomplete="new-password" placeholder="Из приложения Hommyn"></div>
+ <div class="form-row"><label></label><label style="width:auto" for="node-config-input-readOnly"><input type="checkbox" style="width:auto" id="node-config-input-readOnly"> Только чтение</label></div>
+ <div class="form-tips">Выберите прибор в своей сети и вставьте ссылку «Поделиться» из Hommyn. Для первой проверки оставьте режим чтения. Тип 78 всегда доступен только для чтения.</div>
+</script>
+<script type="text/html" data-template-name="hommyn-device">
+ <div class="form-row"><label for="node-input-name">Имя</label><input id="node-input-name" type="text"></div>
+ <div class="form-row"><label for="node-input-device">Устройство</label><input id="node-input-device" type="text"></div>
+</script>
+<script type="text/html" data-help-name="hommyn-device">
+ <p>Локальное подключение к Syncleo. Первый выход передаёт состояние при изменениях, второй сообщает об ошибках и подключении.</p>
+ <p>Вход <code>msg.payload</code> принимает объект. Примеры <code>{"action":"getState"}</code>, <code>{"power":false}</code>, <code>{"mode":"manual","speed":3}</code>.</p>
+ <p>getState возвращает накопленные данные. Событие acknowledged означает получение пакетов, фактическое состояние проверяйте на первом выходе.</p>
+</script>

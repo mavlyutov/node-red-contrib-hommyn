@@ -1,0 +1,121 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { advertisement } = require("../dist/discovery");
+const { credential, session } = require("../dist/wire");
+const { DeviceState } = require("../dist/profiles");
+const { Client } = require("../dist/client");
+const mac = "010203040506",
+  type = 69;
+const txt = {
+  vendor: "RusClimate",
+  macaddr: mac,
+  devtype: "69",
+  protocol: "2",
+  curve: "29",
+  public: "ab".repeat(32),
+};
+const link =
+  "rusklimat://device-share/rusclimate/69/" + mac + "?token=" + "9c".repeat(16);
+test("Only supported encrypted advertisements", () => {
+  const ad = advertisement(txt, "192.168.1.1", 41122);
+  assert.equal(ad.type, 69);
+  assert.equal(ad.fingerprint.length, 64);
+  assert.equal(
+    advertisement({ ...txt, protocol: "1" }, "192.168.1.1", 41122),
+    undefined,
+  );
+  assert.equal(
+    advertisement({ ...txt, public: "" }, "192.168.1.1", 41122),
+    undefined,
+  );
+});
+test("Share links are bound to model and MAC, errors redact the URL", () => {
+  assert.equal(credential(link, { mac, type }).length, 16);
+  for (const bad of [
+    link.replace("/69/", "/15/"),
+    link.replace(mac, "020203040506"),
+    link.slice(0, -1),
+    "invalid",
+  ]) {
+    assert.throws(() => credential(bad, { mac, type }), {
+      message: "Invalid share URL or wrong device",
+    });
+  }
+});
+test("Reject malformed datagrams", () => {
+  const wire = session(txt.public, credential(link, { mac, type }));
+  for (const packet of [
+    Buffer.of(1),
+    Buffer.of(0, 1, 1, 0),
+    Buffer.alloc(20),
+    Buffer.of(0, 1, 0, 0),
+  ])
+    assert.equal(wire.decode(packet), undefined);
+});
+test("Breezer modes, sensors, ranges and extension bytes", () => {
+  const s = new DeviceState(69);
+  assert.throws(() => s.commands({ speed: 4 }));
+  s.receive(Buffer.of(1, 1));
+  assert.deepEqual(
+    s.commands({ mode: "manual", speed: 4, targetTemperature: 22 }),
+    [Buffer.of(1, 1), Buffer.of(15, 4), Buffer.of(2, 22, 0)],
+  );
+  assert.throws(() => s.commands({ power: false, speed: 5 }));
+  assert.throws(() => s.commands({ speed: 0 }));
+  assert.throws(() => s.commands({ mode: "auto", speed: 2 }));
+  s.receive(Buffer.of(20, 3, 160));
+  assert.equal(s.values.currentTemperature, -3.32);
+  s.receive(Buffer.of(22, 0xac, 2));
+  assert.equal(s.values.co2, 684);
+  s.receive(Buffer.of(66, 0, 0, 0));
+  assert.throws(() => s.commands({ mode: "auto" }));
+  assert.throws(() => s.commands({ targetTemperature: 20 }));
+  s.receive(Buffer.of(66, 1, 1, 3, 0, 99));
+  assert.deepEqual(s.commands({ nightSpeed: 2 }), [
+    Buffer.of(66, 1, 1, 2, 0, 99),
+  ]);
+});
+test("AC preserves unknown group fields and validates before dispatch", () => {
+  const s = new DeviceState(15);
+  assert.throws(() => s.commands({ swingHorizontal: 4 }));
+  s.receive(Buffer.of(66, 0, 4, 0, 1, 0, 42));
+  assert.deepEqual(s.commands({ swingVertical: 3, energySaving: false }), [
+    Buffer.of(66, 0, 4, 3, 0, 0, 42),
+  ]);
+  assert.deepEqual(s.commands({ mode: "cool", targetTemperature: 24 }), [
+    Buffer.of(1, 2),
+    Buffer.of(2, 24, 0),
+  ]);
+  for (const v of [
+    { power: true, targetTemperature: 40 },
+    { mode: "cool", power: false },
+    { power: true, xyz: true },
+    { power: 1 },
+    { speed: 2.5 },
+    {},
+    null,
+  ])
+    assert.throws(() => s.commands(v));
+});
+test("Thermostat and unknown models cannot accept writes", () => {
+  for (const id of [78, 999]) {
+    const s = new DeviceState(id);
+    s.receive(Buffer.of(20, 23, 50));
+    assert.equal(s.values.currentTemperature, 23.5);
+    assert.throws(() => s.commands({ power: true }), /Read-only/);
+  }
+});
+test("No token sent after public key change", async () => {
+  const device = advertisement(txt, "192.168.1.1", 41122);
+  const client = new Client(
+    { mac, link, fingerprint: "changed", readOnly: true },
+    async () => [device],
+  );
+  const status = [];
+  client.on("status", (s) => status.push(s));
+  client.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(status, ["discovering", "key-changed"]);
+  assert.deepEqual(client.snapshot(), { online: false });
+  client.stop();
+});

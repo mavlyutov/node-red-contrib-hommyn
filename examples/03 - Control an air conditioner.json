@@ -1,0 +1,149 @@
+[
+  {
+    "id": "18a3d25d948584d2",
+    "type": "tab",
+    "label": "Control an air conditioner",
+    "disabled": false,
+    "info": "Open **Air conditioner** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 15 air conditioner. Check **Read snapshot** first. When ready to control the appliance, turn off **Read only** and deploy again. **Cool to 24 °C** turns on cooling and sets the target. Check `mode` and `targetTemperature` on **Device state**. **Power off** turns off the unit. Wait for each change to be reported before issuing the next command."
+  },
+  {
+    "id": "20205c2c8f0f7dd3",
+    "type": "comment",
+    "z": "18a3d25d948584d2",
+    "name": "Start here · Configure Air conditioner before deploying",
+    "info": "Open **Air conditioner** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 15 air conditioner. Check **Read snapshot** first. When ready to control the appliance, turn off **Read only** and deploy again. **Cool to 24 °C** turns on cooling and sets the target. Check `mode` and `targetTemperature` on **Device state**. **Power off** turns off the unit. Wait for each change to be reported before issuing the next command.",
+    "x": 240,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "eefa3249d839c11e",
+    "type": "inject",
+    "z": "18a3d25d948584d2",
+    "name": "Read snapshot",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"action\":\"getState\"}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 140,
+    "wires": [
+      [
+        "608ac392834e4e7d"
+      ]
+    ]
+  },
+  {
+    "id": "24386dad2d86de4d",
+    "type": "inject",
+    "z": "18a3d25d948584d2",
+    "name": "Cool to 24 °C",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"mode\":\"cool\",\"targetTemperature\":24}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 205,
+    "wires": [
+      [
+        "608ac392834e4e7d"
+      ]
+    ]
+  },
+  {
+    "id": "811835e4f602c5aa",
+    "type": "inject",
+    "z": "18a3d25d948584d2",
+    "name": "Power off",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"power\":false}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 270,
+    "wires": [
+      [
+        "608ac392834e4e7d"
+      ]
+    ]
+  },
+  {
+    "id": "608ac392834e4e7d",
+    "type": "hommyn-device",
+    "z": "18a3d25d948584d2",
+    "name": "Air conditioner",
+    "device": "440e755283b980a1",
+    "x": 435,
+    "y": 200,
+    "wires": [
+      [
+        "e6296002712b1ae6"
+      ],
+      [
+        "50b665837c0771d4"
+      ]
+    ]
+  },
+  {
+    "id": "e6296002712b1ae6",
+    "type": "debug",
+    "z": "18a3d25d948584d2",
+    "name": "Device state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 730,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "50b665837c0771d4",
+    "type": "debug",
+    "z": "18a3d25d948584d2",
+    "name": "Events and errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 745,
+    "y": 270,
+    "wires": []
+  },
+  {
+    "id": "440e755283b980a1",
+    "type": "hommyn-config",
+    "name": "Air conditioner setup",
+    "mac": "",
+    "fingerprint": "",
+    "readOnly": true
+  }
+]

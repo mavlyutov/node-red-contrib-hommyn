@@ -1,0 +1,159 @@
+[
+  {
+    "id": "1d0d8d13a9344f14",
+    "type": "tab",
+    "label": "Monitor thermostat heating",
+    "disabled": false,
+    "info": "Open **Thermostat** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 78 thermostat. The **Heating status** function reads the actual `heating` flag. It distinguishes an offline device and a pending report from an idle thermostat. Compare the output with the app. **Read reports** sends the latest numeric reports to **Events and errors**. Both buttons work in read-only mode."
+  },
+  {
+    "id": "8f6acfe2a9fa96ac",
+    "type": "comment",
+    "z": "1d0d8d13a9344f14",
+    "name": "Start here · Configure Thermostat before deploying",
+    "info": "Open **Thermostat** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 78 thermostat. The **Heating status** function reads the actual `heating` flag. It distinguishes an offline device and a pending report from an idle thermostat. Compare the output with the app. **Read reports** sends the latest numeric reports to **Events and errors**. Both buttons work in read-only mode.",
+    "x": 240,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "4042fd992774aadd",
+    "type": "inject",
+    "z": "1d0d8d13a9344f14",
+    "name": "Read snapshot",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"action\":\"getState\"}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 140,
+    "wires": [
+      [
+        "bcb546f43798eabb"
+      ]
+    ]
+  },
+  {
+    "id": "4952ef4ee7ff5f7e",
+    "type": "inject",
+    "z": "1d0d8d13a9344f14",
+    "name": "Read reports",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"action\":\"getThermostatReports\"}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 205,
+    "wires": [
+      [
+        "bcb546f43798eabb"
+      ]
+    ]
+  },
+  {
+    "id": "bcb546f43798eabb",
+    "type": "hommyn-device",
+    "z": "1d0d8d13a9344f14",
+    "name": "Thermostat",
+    "device": "e3da51b8481b7292",
+    "x": 435,
+    "y": 170,
+    "wires": [
+      [
+        "1f64df713fdd4192",
+        "0d4a5a0326de9faf"
+      ],
+      [
+        "0df0ad27e644b969"
+      ]
+    ]
+  },
+  {
+    "id": "1f64df713fdd4192",
+    "type": "debug",
+    "z": "1d0d8d13a9344f14",
+    "name": "Device state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 730,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "0df0ad27e644b969",
+    "type": "debug",
+    "z": "1d0d8d13a9344f14",
+    "name": "Events and errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 745,
+    "y": 270,
+    "wires": []
+  },
+  {
+    "id": "0d4a5a0326de9faf",
+    "type": "function",
+    "z": "1d0d8d13a9344f14",
+    "name": "Heating status",
+    "func": "const state = msg.payload;\nif (state?.online !== true) {\n    msg.payload = \"Offline\";\n} else if (typeof state.heating !== \"boolean\") {\n    msg.payload = \"Waiting for a heating report\";\n} else {\n    msg.payload = state.heating ? \"Heating\" : \"Idle\";\n}\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 730,
+    "y": 205,
+    "wires": [
+      [
+        "901ec15e47cdc07d"
+      ]
+    ]
+  },
+  {
+    "id": "901ec15e47cdc07d",
+    "type": "debug",
+    "z": "1d0d8d13a9344f14",
+    "name": "Heating or idle",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 950,
+    "y": 205,
+    "wires": []
+  },
+  {
+    "id": "e3da51b8481b7292",
+    "type": "hommyn-config",
+    "name": "Thermostat setup",
+    "mac": "",
+    "fingerprint": "",
+    "readOnly": true
+  }
+]

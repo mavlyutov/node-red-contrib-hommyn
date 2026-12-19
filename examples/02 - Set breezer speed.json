@@ -1,0 +1,149 @@
+[
+  {
+    "id": "e619bd49e7254227",
+    "type": "tab",
+    "label": "Set breezer speed",
+    "disabled": false,
+    "info": "Open **Breezer** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 69 breezer. Confirm its current mode and speed with **Read snapshot**. To test a speed change, turn off **Read only** for this configuration and deploy again. Click one speed button. It switches the breezer to manual mode and sets the speed. Wait for the new `mode` and `speed` on **Device state** before sending another command. The device stays at that speed until you change it."
+  },
+  {
+    "id": "d465ad0a6e24c720",
+    "type": "comment",
+    "z": "e619bd49e7254227",
+    "name": "Start here · Configure Breezer before deploying",
+    "info": "Open **Breezer** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nUse a type 69 breezer. Confirm its current mode and speed with **Read snapshot**. To test a speed change, turn off **Read only** for this configuration and deploy again. Click one speed button. It switches the breezer to manual mode and sets the speed. Wait for the new `mode` and `speed` on **Device state** before sending another command. The device stays at that speed until you change it.",
+    "x": 240,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "0e04e0a3f69e59f3",
+    "type": "inject",
+    "z": "e619bd49e7254227",
+    "name": "Read snapshot",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"action\":\"getState\"}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 140,
+    "wires": [
+      [
+        "2e9c60b643067eac"
+      ]
+    ]
+  },
+  {
+    "id": "ba0b9fc132a2de80",
+    "type": "inject",
+    "z": "e619bd49e7254227",
+    "name": "Manual · speed 2",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"mode\":\"manual\",\"speed\":2}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 205,
+    "wires": [
+      [
+        "2e9c60b643067eac"
+      ]
+    ]
+  },
+  {
+    "id": "179881c22eaf8e50",
+    "type": "inject",
+    "z": "e619bd49e7254227",
+    "name": "Manual · speed 3",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"mode\":\"manual\",\"speed\":3}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 270,
+    "wires": [
+      [
+        "2e9c60b643067eac"
+      ]
+    ]
+  },
+  {
+    "id": "2e9c60b643067eac",
+    "type": "hommyn-device",
+    "z": "e619bd49e7254227",
+    "name": "Breezer",
+    "device": "fd67ab207a912f6f",
+    "x": 435,
+    "y": 200,
+    "wires": [
+      [
+        "ac3fee7b1418ee03"
+      ],
+      [
+        "6a7c51b56e118066"
+      ]
+    ]
+  },
+  {
+    "id": "ac3fee7b1418ee03",
+    "type": "debug",
+    "z": "e619bd49e7254227",
+    "name": "Device state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 730,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "6a7c51b56e118066",
+    "type": "debug",
+    "z": "e619bd49e7254227",
+    "name": "Events and errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 745,
+    "y": 270,
+    "wires": []
+  },
+  {
+    "id": "fd67ab207a912f6f",
+    "type": "hommyn-config",
+    "name": "Breezer setup",
+    "mac": "",
+    "fingerprint": "",
+    "readOnly": true
+  }
+]

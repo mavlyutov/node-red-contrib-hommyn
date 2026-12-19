@@ -4,21 +4,30 @@ Monitor and control Hommyn devices from Node-RED over your local network. The **
 
 This independent project supports breezers, air conditioners and thermostats. Start in read-only mode and compare the reported values with the Hommyn app before enabling commands. Device features vary by model and firmware.
 
-[Download v0.1.0](https://github.com/mavlyutov/node-red-contrib-hommyn/releases/download/v0.1.0/node-red-contrib-hommyn-0.1.0.tgz) · [Device profiles](#device-profiles) · [HomeKit](#apple-home-with-nrchkb) · [Troubleshooting](#troubleshooting)
+[Examples](#example-flows) · [Device profiles](#device-profiles) · [HomeKit](#apple-home-with-nrchkb) · [Troubleshooting](#troubleshooting)
 
 ## Install
 
-Use Node.js 22 or later. The Node-RED host needs IPv4 multicast access to `_syncleo._udp.local` on UDP port 5353 and access to each device's advertised UDP port.
+Use Node-RED 4.0.0 or later with Node.js 22 or later. The Node-RED host needs IPv4 multicast access to `_syncleo._udp.local` on UDP port 5353 and access to each device's advertised UDP port.
 
-Download the `.tgz` asset from [GitHub Releases](https://github.com/mavlyutov/node-red-contrib-hommyn/releases). In Node-RED, open **Manage palette → Install → Upload module** and select the archive if uploads are enabled.
-
-Alternatively, run this command in your Node-RED user directory, then restart Node-RED.
+Open **Manage palette → Install**, search for `node-red-contrib-hommyn` and click **Install**. Alternatively, run this command in your Node-RED user directory and restart Node-RED.
 
 ```sh
-npm install https://github.com/mavlyutov/node-red-contrib-hommyn/releases/download/v0.1.0/node-red-contrib-hommyn-0.1.0.tgz
+npm install node-red-contrib-hommyn
 ```
 
-The archive contains the compiled plugin. The GitHub source archives require a build. npm needs access to dependencies or a populated local cache.
+## Example flows
+
+Open **Import → Examples → node-red-contrib-hommyn**. Each example uses only this plugin and built-in Node-RED nodes.
+
+| Example | What to try |
+| --- | --- |
+| 01 - Read device state | Watch live updates and request a cached snapshot. |
+| 02 - Set breezer speed | Choose manual speed 2 or 3 and verify the reported speed. |
+| 03 - Control an air conditioner | Start cooling to 24 °C or turn the unit off. |
+| 04 - Monitor thermostat heating | Distinguish heating, idle, waiting for a report and offline states. |
+
+Open the comment in each flow for instructions. Edit the existing blank device configuration using the pencil button and follow the pairing steps below. All examples start in read-only mode. The control examples require you to enable writes and click an Inject button. No button fires automatically.
 
 ## Connect a device
 
@@ -152,7 +161,7 @@ npm run discover
 npm pack
 ```
 
-`npm test` builds the package and runs tests, including UDP simulations on `127.0.0.1`. The separate `discover` command scans the local network without sending control commands. The plugin has been tested with Node-RED 5.0.4. Earlier builds were tested on physical devices of types 69, 15 and 78.
+`npm test` builds the package and runs tests, including UDP simulations on `127.0.0.1`. The separate `discover` command scans the local network without sending control commands. The packaged examples have been tested with Node-RED 4.0.0, 5.0.4 and 5.0.12. Earlier builds were tested on physical devices of types 69, 15 and 78.
 
 | File | Purpose |
 | --- | --- |

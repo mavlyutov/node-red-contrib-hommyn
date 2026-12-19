@@ -1,0 +1,99 @@
+[
+  {
+    "id": "2496daad1b549726",
+    "type": "tab",
+    "label": "Read device state",
+    "disabled": false,
+    "info": "Open **Hommyn monitor** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nChange a setting in the Hommyn app and watch **Device state**. The first reports may contain only part of the state. Click **Read snapshot** to replay the latest cached values without making a network request. An offline device reports `{\"online\":false}`. **Events and errors** shows connection events separately. This example needs no write access."
+  },
+  {
+    "id": "00e5c24bd3b6f2c6",
+    "type": "comment",
+    "z": "2496daad1b549726",
+    "name": "Start here · Configure Hommyn monitor before deploying",
+    "info": "Open **Hommyn monitor** and edit its device configuration with the pencil button. Paste the share URL from Hommyn, verify the selected device and leave **Read only** enabled. Deploy and open the Debug sidebar.\n\nChange a setting in the Hommyn app and watch **Device state**. The first reports may contain only part of the state. Click **Read snapshot** to replay the latest cached values without making a network request. An offline device reports `{\"online\":false}`. **Events and errors** shows connection events separately. This example needs no write access.",
+    "x": 240,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "5a7d7fae5617d77f",
+    "type": "inject",
+    "z": "2496daad1b549726",
+    "name": "Read snapshot",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"action\":\"getState\"}",
+    "payloadType": "json",
+    "x": 165,
+    "y": 140,
+    "wires": [
+      [
+        "d35d3952145958fc"
+      ]
+    ]
+  },
+  {
+    "id": "d35d3952145958fc",
+    "type": "hommyn-device",
+    "z": "2496daad1b549726",
+    "name": "Hommyn monitor",
+    "device": "8e090d8cc652dad1",
+    "x": 435,
+    "y": 140,
+    "wires": [
+      [
+        "f2b72bb85839c47a"
+      ],
+      [
+        "d871b40547699d3b"
+      ]
+    ]
+  },
+  {
+    "id": "f2b72bb85839c47a",
+    "type": "debug",
+    "z": "2496daad1b549726",
+    "name": "Device state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 730,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "d871b40547699d3b",
+    "type": "debug",
+    "z": "2496daad1b549726",
+    "name": "Events and errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 745,
+    "y": 270,
+    "wires": []
+  },
+  {
+    "id": "8e090d8cc652dad1",
+    "type": "hommyn-config",
+    "name": "Hommyn monitor setup",
+    "mac": "",
+    "fingerprint": "",
+    "readOnly": true
+  }
+]

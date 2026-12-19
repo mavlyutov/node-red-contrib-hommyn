@@ -1,6 +1,6 @@
 {
   "name": "node-red-contrib-hommyn",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Discover and control Hommyn breezers, air conditioners and thermostats over local Syncleo UDP in Node-RED",
   "license": "MIT",
   "engines": {
@@ -13,9 +13,11 @@
   ],
   "files": [
     "dist",
+    "examples",
     "README.md"
   ],
   "node-red": {
+    "version": ">=4.0.0",
     "nodes": {
       "hommyn": "dist/hommyn.js"
     }

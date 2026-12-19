@@ -1,6 +1,6 @@
 {
   "name": "node-red-contrib-hommyn",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.9",
   "description": "Local Syncleo UDP devices for Node-RED",
   "license": "UNLICENSED",
   "engines": {

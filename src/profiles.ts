@@ -105,6 +105,13 @@ function thermostatCommands(input: object, current: State): Buffer[] {
 export class DeviceState {
   // Latest numeric appliance reports only. Never store pairing, network or session frames.
   private reports: Record<string, number[]> = {};
+  // Keep only message metadata and single-byte switches in a bounded window.
+  // Never include session, network or access-control values.
+  private trace: number[][] = [];
+  thermostatTrace() {
+    if (this.type !== 78) throw new Error("Not a thermostat");
+    return structuredClone(this.trace);
+  }
   thermostatReports() {
     if (this.type !== 78) throw new Error("Not a thermostat");
     return structuredClone(this.reports);
@@ -119,6 +126,22 @@ export class DeviceState {
     return this.profile !== undefined || this.type === 78;
   }
   receive(data: Buffer): boolean {
+    if (this.type === 78 && data.length && data[0] !== 0 && data[0] !== 255) {
+      const code = data[0],
+        row = [Date.now(), code, data.length - 1];
+      if (
+        (code < 64 || (code >= 193 && code <= 201)) &&
+        data.length === 2 &&
+        data[1] <= 1
+      )
+        row.push(data[1]);
+      if (code === 66 && data.length >= 2) {
+        row.push(data[1]);
+        if (data.length === 3) row.push(data[2]);
+      }
+      this.trace.push(row);
+      if (this.trace.length > 32) this.trace.shift();
+    }
     if (data.length < 2) return false;
     const p = this.profile,
       code = data[0],
@@ -133,8 +156,19 @@ export class DeviceState {
         data.length <= 5
       )
         this.reports[String(code)] = Array.from(data.subarray(1));
-      if (code === 66 && v <= 7 && data.length <= 33)
+      if (code === 66 && (v <= 7 || data.length === 3) && data.length <= 33)
         this.reports["66." + v] = Array.from(data.subarray(2));
+      // Type 78 reports heat demand separately from power and setpoint.
+      // Keep it unknown until a valid group 10 report arrives in this session.
+      if (code === 0x42 && v === 10) {
+        const previous = s.heating;
+        if (data.length === 3 && data[2] <= 1) s.heating = data[2] === 1;
+        else {
+          delete s.heating;
+          delete this.reports["66.10"];
+        }
+        return previous !== s.heating;
+      }
       if (![1, 2, 7, 20].includes(code)) return false;
     }
     const prev = JSON.stringify(s);

@@ -99,5 +99,6 @@ RED.nodes.registerType("hommyn-device",{
  <p>Локальное подключение к Syncleo. Первый выход передаёт состояние при изменениях, второй сообщает об ошибках и подключении.</p>
  <p>Вход <code>msg.payload</code> принимает объект. Примеры <code>{"action":"getState"}</code>, <code>{"power":false}</code>, <code>{"mode":"manual","speed":3}</code>.</p>
  <p>Термостат типа 78 принимает <code>{"mode":"eco"}</code> или <code>{"mode":"manual","targetTemperature":25}</code>. Команда <code>{"action":"getThermostatReports"}</code> возвращает последние числовые отчёты на втором выходе.</p>
+ <p>Для термостата типа 78 <code>power</code> означает включение прибора, а <code>heating</code> показывает нагрев по сообщению термостата. До получения этого сообщения поле отсутствует.</p>
  <p>getState возвращает накопленные данные. Событие acknowledged означает получение пакетов, фактическое состояние проверяйте на первом выходе.</p>
 </script>

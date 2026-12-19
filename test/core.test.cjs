@@ -246,3 +246,78 @@ test("Thermostat diagnostics exclude setup frames and never imply relay state", 
   });
   assert.equal(s.values.heating, undefined);
 });
+test("Thermostat trace is bounded, excludes handshake and hides configuration payloads", () => {
+  const s = new DeviceState(78);
+  for (let i = 0; i < 38; i++) s.receive(Buffer.of(20, 25, 10));
+  for (const pkt of [
+    [0, 1],
+    [255],
+    [133, 1],
+    [66, 0, 1, 2],
+    [193, 1],
+    [193, 0],
+    [2, 25, 0],
+  ])
+    s.receive(Buffer.from(pkt));
+  const trace = s.thermostatTrace();
+  assert.equal(trace.length, 32);
+  assert.deepEqual(
+    trace.slice(-5).map((x) => x.slice(1)),
+    [
+      [133, 1],
+      [66, 3, 0],
+      [193, 1, 1],
+      [193, 1, 0],
+      [2, 2],
+    ],
+  );
+  assert.throws(() => new DeviceState(15).thermostatTrace());
+});
+test("Thermostat trace includes short program reports above group 7", () => {
+  const s = new DeviceState(78);
+  s.receive(Buffer.of(66, 10, 1));
+  s.receive(Buffer.of(66, 9, 0, 1));
+  assert.deepEqual(
+    s.thermostatTrace().map((r) => r.slice(1)),
+    [
+      [66, 2, 10, 1],
+      [66, 3, 9],
+    ],
+  );
+  assert.deepEqual(s.thermostatReports(), { "66.10": [1] });
+});
+test("Type 78: identical setpoints can indicate idle or heating depending on group 10", () => {
+  const s = new DeviceState(78);
+  const heat = (v) => s.receive(Buffer.of(0x42, 0x0a, v));
+  s.receive(Buffer.of(1, 7));
+  s.receive(Buffer.of(20, 25, 20));
+  assert.equal(s.values.heating, undefined);
+  assert.equal(heat(0), true);
+  s.receive(Buffer.of(2, 25, 30));
+  assert.equal(s.values.heating, false);
+  s.receive(Buffer.of(2, 26, 0));
+  assert.equal(s.values.heating, false);
+  assert.equal(heat(1), true);
+  assert.equal(heat(1), false);
+  s.receive(Buffer.of(2, 25, 30));
+  assert.equal(s.values.heating, true);
+  assert.equal(s.values.currentTemperature, 25.2);
+  s.receive(Buffer.of(66, 9, 0));
+  assert.equal(s.values.heating, true);
+  s.receive(Buffer.of(2, 24, 0));
+  assert.equal(heat(0), true);
+  s.receive(Buffer.of(2, 25, 0));
+  assert.equal(s.values.heating, false);
+  assert.equal(s.values.power, true);
+  assert.throws(() => s.commands({ heating: true }), /read-only/);
+  assert.equal(heat(2), true);
+  assert.equal(s.values.heating, undefined);
+  heat(1);
+  s.receive(Buffer.of(66, 10, 0, 1));
+  assert.equal(s.values.heating, undefined);
+  for (const type of [69, 15, 999]) {
+    const other = new DeviceState(type);
+    other.receive(Buffer.of(66, 10, 1));
+    assert.equal(other.values.heating, undefined);
+  }
+});

@@ -66,6 +66,10 @@ export class Client extends EventEmitter {
     this.emit("state", this.snapshot());
     if (retry) this.retry = setTimeout(() => void this.connect(), 30000);
   }
+  thermostatTrace() {
+    if (!this.online || !this.state) throw new Error("Device offline");
+    return this.state.thermostatTrace();
+  }
   thermostatReports() {
     if (!this.online || !this.state) throw new Error("Device offline");
     return this.state.thermostatReports();

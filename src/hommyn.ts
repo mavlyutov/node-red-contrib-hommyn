@@ -113,6 +113,17 @@ export = function (RED: Registry) {
       (msg: { payload?: any }, _send: unknown, done: (err?: Error) => void) => {
         try {
           if (msg.payload?.action === "getState") emitState(client.snapshot());
+          else if (msg.payload?.action === "getThermostatTrace")
+            this.send([
+              null,
+              {
+                topic,
+                payload: {
+                  event: "thermostat-trace",
+                  trace: client.thermostatTrace(),
+                },
+              },
+            ]);
           else if (msg.payload?.action === "getThermostatReports")
             this.send([
               null,

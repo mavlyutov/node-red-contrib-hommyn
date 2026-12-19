@@ -52,7 +52,7 @@ function decimal(b: Buffer) {
     f = b[2];
   return (Math.abs(i) + (f & 127) / 100) * (i < 0 || f & 128 ? -1 : 1);
 }
-// Type 78, firmware 1.67. Confirmed inbound reports only.
+// Type 78, firmware 1.67. Only codes observed in state reports.
 // Vacation opens a date picker. No corresponding code was observed.
 const thermostatModes: Readonly<Partial<Record<number, string>>> = {
   0: "off",
@@ -64,7 +64,51 @@ const thermostatModes: Readonly<Partial<Record<number, string>>> = {
   7: "manual",
 };
 
+function thermostatCommands(input: object, current: State): Buffer[] {
+  const fields = new Map(Object.entries(input));
+  if (
+    [...fields.keys()].some(
+      (k) => !["mode", "power", "targetTemperature"].includes(k),
+    )
+  )
+    throw new Error("Unknown or read-only thermostat property");
+  const out: Buffer[] = [];
+  let mode = fields.get("mode");
+  if (fields.has("mode") && typeof mode !== "string")
+    throw new Error("Expected named thermostat mode");
+  if (fields.has("power")) {
+    const enabled = flag(fields.get("power")) === 1;
+    if (mode !== undefined && enabled === (mode === "off"))
+      throw new Error("Conflicting power and mode");
+    if (!enabled) mode = "off";
+    else if (mode === undefined && current.power !== true) mode = "manual";
+  }
+  if (mode !== undefined) {
+    const entry = Object.entries(thermostatModes).find(
+      ([, name]) => name === mode,
+    );
+    if (!entry) throw new Error("Unsupported thermostat mode");
+    out.push(Buffer.of(1, Number(entry[0])));
+  }
+  if (fields.has("targetTemperature")) {
+    if ((mode ?? current.mode) !== "manual")
+      throw new Error("Select manual mode before setting a target");
+    const t = fields.get("targetTemperature");
+    if (typeof t !== "number" || t < 5 || t > 45 || !Number.isInteger(t * 10))
+      throw new Error("Expected thermostat temperature 5–45 °C, step 0.1");
+    const tenths = Math.round(t * 10);
+    out.push(Buffer.of(2, Math.floor(tenths / 10), (tenths % 10) * 10));
+  }
+  return out;
+}
+
 export class DeviceState {
+  // Latest numeric appliance reports only. Never store pairing, network or session frames.
+  private reports: Record<string, number[]> = {};
+  thermostatReports() {
+    if (this.type !== 78) throw new Error("Not a thermostat");
+    return structuredClone(this.reports);
+  }
   values: State = {};
   private programs = new Map<number, Buffer>();
   private profile: Profile | undefined;
@@ -72,7 +116,7 @@ export class DeviceState {
     this.profile = profiles[type];
   }
   get supportsWrites(): boolean {
-    return this.profile !== undefined;
+    return this.profile !== undefined || this.type === 78;
   }
   receive(data: Buffer): boolean {
     if (data.length < 2) return false;
@@ -80,9 +124,19 @@ export class DeviceState {
       code = data[0],
       v = data[1],
       s = this.values;
-    // Type 78 uses a different set of sensor fields. Only report the
-    // observed mode, target, error and temperature. Sensor source is unknown.
-    if (this.type === 78 && ![1, 2, 7, 20].includes(code)) return false;
+    if (this.type === 78) {
+      if (
+        [
+          1, 2, 7, 9, 15, 16, 18, 19, 20, 24, 25, 26, 28, 30, 31, 34, 38, 40,
+          49, 50, 51, 52, 53, 68,
+        ].includes(code) &&
+        data.length <= 5
+      )
+        this.reports[String(code)] = Array.from(data.subarray(1));
+      if (code === 66 && v <= 7 && data.length <= 33)
+        this.reports["66." + v] = Array.from(data.subarray(2));
+      if (![1, 2, 7, 20].includes(code)) return false;
+    }
     const prev = JSON.stringify(s);
     if (code === 1) {
       s.modeCode = v;
@@ -137,6 +191,7 @@ export class DeviceState {
       !Object.keys(input).length
     )
       throw new Error("Expected command object");
+    if (this.type === 78) return thermostatCommands(input, this.values);
     const p = this.profile;
     if (!p) throw new Error("Read-only profile");
     const fields = new Map(Object.entries(input));

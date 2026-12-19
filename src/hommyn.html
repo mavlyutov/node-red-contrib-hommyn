@@ -89,7 +89,7 @@ RED.nodes.registerType("hommyn-device",{
  <div id="hommyn-hint" class="form-row"></div>
  <div class="form-row"><label for="node-config-input-link">Share URL</label><input id="node-config-input-link" type="password" autocomplete="new-password" placeholder="Из приложения Hommyn"></div>
  <div class="form-row"><label></label><label style="width:auto" for="node-config-input-readOnly"><input type="checkbox" style="width:auto" id="node-config-input-readOnly"> Только чтение</label></div>
- <div class="form-tips">Вставьте ссылку «Поделиться» из Hommyn в Share URL. Дождитесь сообщения «Прибор найден». Для первой проверки оставьте режим чтения. Тип 78 всегда доступен только для чтения.</div>
+ <div class="form-tips">Вставьте ссылку «Поделиться» из Hommyn в Share URL. Дождитесь сообщения «Прибор найден». Для первой проверки оставьте режим чтения. Для термостата задавайте температуру в режиме manual.</div>
 </script>
 <script type="text/html" data-template-name="hommyn-device">
  <div class="form-row"><label for="node-input-name">Имя</label><input id="node-input-name" type="text"></div>
@@ -98,5 +98,6 @@ RED.nodes.registerType("hommyn-device",{
 <script type="text/html" data-help-name="hommyn-device">
  <p>Локальное подключение к Syncleo. Первый выход передаёт состояние при изменениях, второй сообщает об ошибках и подключении.</p>
  <p>Вход <code>msg.payload</code> принимает объект. Примеры <code>{"action":"getState"}</code>, <code>{"power":false}</code>, <code>{"mode":"manual","speed":3}</code>.</p>
+ <p>Термостат типа 78 принимает <code>{"mode":"eco"}</code> или <code>{"mode":"manual","targetTemperature":25}</code>. Команда <code>{"action":"getThermostatReports"}</code> возвращает последние числовые отчёты на втором выходе.</p>
  <p>getState возвращает накопленные данные. Событие acknowledged означает получение пакетов, фактическое состояние проверяйте на первом выходе.</p>
 </script>

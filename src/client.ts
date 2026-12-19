@@ -66,6 +66,10 @@ export class Client extends EventEmitter {
     this.emit("state", this.snapshot());
     if (retry) this.retry = setTimeout(() => void this.connect(), 30000);
   }
+  thermostatReports() {
+    if (!this.online || !this.state) throw new Error("Device offline");
+    return this.state.thermostatReports();
+  }
   command(input: unknown) {
     if (!this.online || !this.state) throw new Error("Device offline");
     if (this.settings.readOnly) throw new Error("Read-only mode");
@@ -186,7 +190,11 @@ export class Client extends EventEmitter {
         if (!initialized && now - connectedAt >= 500) {
           initialized = true;
           // A read-only session must not set the appliance clock.
-          if (!this.settings.readOnly && state.supportsWrites) {
+          if (
+            !this.settings.readOnly &&
+            state.supportsWrites &&
+            d.type !== 78
+          ) {
             const time = Buffer.alloc(7);
             time[0] = 128;
             time.writeUInt32LE(Math.floor(now / 1000), 1);

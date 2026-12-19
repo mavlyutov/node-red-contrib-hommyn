@@ -7,16 +7,18 @@ const { Client } = require("../dist/client");
 const { advertisement } = require("../dist/discovery");
 
 // An independent simulated appliance uses standard Node crypto and loopback only.
-for (const [protocol, type] of [
+for (const [protocol, type, locked] of [
   [2, 69],
   [3, 15],
-  [2, 78],
+  [2, 78, true],
+  [2, 78, false],
 ])
   test(
     "UDP v" +
       protocol +
       " type " +
       type +
+      (locked ? " locked" : "") +
       " handshake, push, ACK and command validation",
     { timeout: 4500 },
     async (t) => {
@@ -44,7 +46,7 @@ for (const [protocol, type] of [
         "127.0.0.1",
         udp.address().port,
       );
-      const readOnly = protocol === 3;
+      const readOnly = protocol === 3 || !!locked;
       const client = new Client(
         {
           readOnly,
@@ -127,6 +129,7 @@ for (const [protocol, type] of [
         received.push(plain.subarray(1));
         send(n, 0);
         if (plain[1] === 15) send(38, 1, 15, plain[2]);
+        if (type === 78) send(37 + n, 1, ...plain.subarray(1));
       });
       const waitFor = async (condition) => {
         for (let i = 0; i < 120; i++) {
@@ -139,10 +142,28 @@ for (const [protocol, type] of [
       await waitFor(
         () => acked && client.snapshot().modeCode === (type === 78 ? 7 : 1),
       );
-      if (readOnly || type === 78) {
+      if (readOnly) {
         assert.throws(() => client.command({ power: false }), /Read-only/);
         await new Promise((r) => setTimeout(r, 800));
         assert.equal(received.length, 0);
+      } else if (type === 78) {
+        client.command({ targetTemperature: 25 });
+        await waitFor(() => client.snapshot().targetTemperature === 25);
+        client.command({ mode: "eco" });
+        await waitFor(() => client.snapshot().mode === "eco");
+        client.command({ mode: "manual", targetTemperature: 25 });
+        await waitFor(
+          () => client.snapshot().mode === "manual" && received.length === 4,
+        );
+        assert.deepEqual(
+          received.map((x) => [...x]),
+          [
+            [2, 25, 0],
+            [1, 1],
+            [1, 7],
+            [2, 25, 0],
+          ],
+        );
       } else {
         client.command({ mode: "manual", speed: 4 });
         assert.throws(() => client.command({ speed: 2 }), /pending/);

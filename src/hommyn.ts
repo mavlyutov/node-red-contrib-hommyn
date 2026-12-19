@@ -61,7 +61,7 @@ export = function (RED: Registry) {
               fingerprint,
               profile:
                 profiles[type]?.name ??
-                (type === 78 ? "Thermostat (monitor)" : "Monitor"),
+                (type === 78 ? "Thermostat" : "Monitor"),
             }),
           ),
         );
@@ -113,6 +113,17 @@ export = function (RED: Registry) {
       (msg: { payload?: any }, _send: unknown, done: (err?: Error) => void) => {
         try {
           if (msg.payload?.action === "getState") emitState(client.snapshot());
+          else if (msg.payload?.action === "getThermostatReports")
+            this.send([
+              null,
+              {
+                topic,
+                payload: {
+                  event: "thermostat-reports",
+                  reports: client.thermostatReports(),
+                },
+              },
+            ]);
           else client.command(msg.payload);
           done();
         } catch (err) {

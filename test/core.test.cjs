@@ -97,8 +97,8 @@ test("AC preserves unknown group fields and validates before dispatch", () => {
   ])
     assert.throws(() => s.commands(v));
 });
-test("Thermostat and unknown models cannot accept writes", () => {
-  for (const id of [78, 999]) {
+test("Unknown models cannot accept writes", () => {
+  for (const id of [999]) {
     const s = new DeviceState(id);
     s.receive(Buffer.of(20, 23, 50));
     assert.equal(s.values.currentTemperature, 23.5);
@@ -159,7 +159,7 @@ test("Type 78 reports temperatures without inferring the sensor, relay or humidi
   assert.equal(state.values.mode, "unknown");
   assert.equal(state.values.modeCode, 8);
   assert.equal(state.values.power, undefined);
-  assert.throws(() => state.commands({ targetTemperature: 26 }), /Read-only/);
+  assert.throws(() => state.commands({ targetTemperature: 26 }), /manual/);
   const other = new DeviceState(69);
   other.receive(Buffer.of(19, 55, 0));
   assert.equal(other.values.humidity, 55);
@@ -201,9 +201,48 @@ test("Thermostat 78 follows reported modes independently of fractional setpoints
   s.receive(Buffer.of(1, 6));
   assert.equal(s.values.mode, "unknown");
   assert.equal("power" in s.values, false);
-  assert.equal(s.supportsWrites, false);
-  assert.throws(
-    () => s.commands({ mode: "manual", targetTemperature: 25 }),
-    /Read-only/,
-  );
+  assert.equal(s.supportsWrites, true);
+  assert.deepEqual(s.commands({ mode: "manual", targetTemperature: 25 }), [
+    Buffer.of(1, 7),
+    Buffer.of(2, 25, 0),
+  ]);
+});
+test("Thermostat writes validate the entire batch and preserve presets", () => {
+  const s = new DeviceState(78);
+  assert.deepEqual(s.commands({ power: false }), [Buffer.of(1, 0)]);
+  assert.deepEqual(s.commands({ power: true }), [Buffer.of(1, 7)]);
+  assert.deepEqual(s.commands({ mode: "eco" }), [Buffer.of(1, 1)]);
+  for (const bad of [
+    { mode: "vacation" },
+    { mode: "unknown" },
+    { mode: "eco", targetTemperature: 25 },
+    { mode: "manual", power: false },
+    { power: true, mode: "off" },
+    { mode: "manual", speed: 2 },
+    { targetTemperature: 25 },
+  ])
+    assert.throws(() => s.commands(bad));
+  s.receive(Buffer.of(1, 7));
+  for (const t of [NaN, Infinity, -1, 4.9, 45.1, "25", 25.01, null])
+    assert.throws(() => s.commands({ targetTemperature: t }));
+  for (let n = 50; n <= 450; n++) {
+    const [b] = s.commands({ targetTemperature: n / 10 });
+    const receiver = new DeviceState(78);
+    receiver.receive(b);
+    assert.equal(receiver.values.targetTemperature, n / 10);
+  }
+  assert.equal(s.values.targetTemperature, undefined);
+});
+test("Thermostat diagnostics exclude setup frames and never imply relay state", () => {
+  const s = new DeviceState(78);
+  for (const code of [0, 128, 130, 133, 135, 141, 255, 1, 20, 52])
+    s.receive(Buffer.of(code, 1));
+  s.receive(Buffer.of(66, 1, 0, 1));
+  assert.deepEqual(s.thermostatReports(), {
+    1: [1],
+    20: [1],
+    52: [1],
+    66.1: [0, 1],
+  });
+  assert.equal(s.values.heating, undefined);
 });

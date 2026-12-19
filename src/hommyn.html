@@ -13,18 +13,53 @@ RED.nodes.registerType("hommyn-config",{
   const select=$("#hommyn-discovered"),hint=$("#hommyn-hint")
   const mac=$("#node-config-input-mac"),fingerprint=$("#node-config-input-fingerprint")
   const button=$("#hommyn-refresh")
+  const link=$("#node-config-input-link")
+  let devices=null
+  function matchLink(){
+   const value=link.val().trim()
+   if(!value||value==="__PWRD__")return
+   let id,type
+   try{
+    const url=new URL(value)
+    const parts=url.pathname.replace(/\/$/,"").split("/").reverse()
+    id=decodeURIComponent(parts[0]).toLowerCase().replace(/[:-]/g,"")
+    type=Number(parts[1])
+    if(parts[2].toLowerCase()!=="rusclimate"||!/^[a-f0-9]{12}$/.test(id)||
+       !/^[0-9a-f]{32}$/i.test(url.searchParams.get("token")||""))throw Error()
+   }catch{
+    hint.text("Проверьте ссылку из Hommyn.")
+    return
+   }
+   if(!devices){if(!button.prop("disabled"))button.trigger("click");return}
+   const d=devices.find(row=>row.mac===id&&row.type===type)
+   if(!d){hint.text("Прибор из ссылки не найден. Повторите поиск.");return}
+   if(mac.val()&&mac.val()!==d.mac){
+    hint.text("Ссылка относится к другому прибору. Проверьте выбор.")
+    return
+   }
+   if(fingerprint.val()&&fingerprint.val()!==d.fingerprint){
+    hint.text("Изменился ключ. Проверьте прибор и выберите его вручную.")
+    return
+   }
+   select.val(d.mac).trigger("change")
+   hint.text("Прибор найден · "+d.profile+" · "+d.ip)
+  }
+  link.on("input",matchLink)
   button.on("click",function(e){
    e.preventDefault()
+   devices=null
    button.prop("disabled",true)
    hint.text("Поиск по mDNS…")
    select.empty().append(new Option("Выберите устройство",""))
    $.getJSON("hommyn/discover").done(function(rows){
+    devices=rows
     for(const d of rows){
      const option=new Option(d.profile+" · "+d.ip+" · type "+d.type+" · v"+d.protocol,d.mac)
      $(option).data("device",d)
      select.append(option)
     }
     hint.text(rows.length?"Найдено устройств — "+rows.length:"Нет объявлений Syncleo. Проверьте сеть Node-RED.")
+    matchLink()
    }).fail(function(){hint.text("Ошибка поиска. Проверьте сеть и права редактора.")})
     .always(function(){button.prop("disabled",false)})
   })
@@ -35,6 +70,7 @@ RED.nodes.registerType("hommyn-config",{
    fingerprint.val(d.fingerprint).trigger("change")
    hint.text("Ключ SHA-256 · "+d.fingerprint.slice(0,16)+"…")
   })
+  if(!mac.val())button.trigger("click")
  }
 })
 RED.nodes.registerType("hommyn-device",{
@@ -53,7 +89,7 @@ RED.nodes.registerType("hommyn-device",{
  <div id="hommyn-hint" class="form-row"></div>
  <div class="form-row"><label for="node-config-input-link">Share URL</label><input id="node-config-input-link" type="password" autocomplete="new-password" placeholder="Из приложения Hommyn"></div>
  <div class="form-row"><label></label><label style="width:auto" for="node-config-input-readOnly"><input type="checkbox" style="width:auto" id="node-config-input-readOnly"> Только чтение</label></div>
- <div class="form-tips">Выберите прибор в своей сети и вставьте ссылку «Поделиться» из Hommyn. Для первой проверки оставьте режим чтения. Тип 78 всегда доступен только для чтения.</div>
+ <div class="form-tips">Вставьте ссылку «Поделиться» из Hommyn в Share URL. Дождитесь сообщения «Прибор найден». Для первой проверки оставьте режим чтения. Тип 78 всегда доступен только для чтения.</div>
 </script>
 <script type="text/html" data-template-name="hommyn-device">
  <div class="form-row"><label for="node-input-name">Имя</label><input id="node-input-name" type="text"></div>

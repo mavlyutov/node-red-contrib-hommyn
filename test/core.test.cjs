@@ -119,3 +119,20 @@ test("No token sent after public key change", async () => {
   assert.deepEqual(client.snapshot(), { online: false });
   client.stop();
 });
+test("Unconfigured node waits for Share URL without sending requests", async () => {
+  let calls = 0;
+  const client = new Client(
+    { mac: "", link: "", fingerprint: "", readOnly: true },
+    async () => {
+      calls++;
+      return [];
+    },
+  );
+  const events = [];
+  client.on("status", (s) => events.push(s));
+  client.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["awaiting-link"]);
+  assert.equal(calls, 0);
+  client.stop();
+});

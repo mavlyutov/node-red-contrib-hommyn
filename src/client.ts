@@ -77,6 +77,7 @@ export class Client extends EventEmitter {
     this.flush?.();
   }
   private async connect() {
+    if (!this.settings.link) return this.fail("awaiting-link", false);
     const generation = ++this.generation;
     this.event("discovering");
     let found: Device[];

@@ -150,6 +150,7 @@ test("Type 78 reports temperatures without inferring the sensor, relay or humidi
   assert.deepEqual(state.values, {
     modeCode: 7,
     mode: "manual",
+    power: true,
     currentTemperature: 25.4,
     targetTemperature: 25,
     errorCode: 0,
@@ -162,4 +163,47 @@ test("Type 78 reports temperatures without inferring the sensor, relay or humidi
   const other = new DeviceState(69);
   other.receive(Buffer.of(19, 55, 0));
   assert.equal(other.values.humidity, 55);
+});
+test("Thermostat 78 follows reported modes independently of fractional setpoints", () => {
+  const s = new DeviceState(78);
+  const target = (degree, hundredths) =>
+    s.receive(Buffer.of(2, degree, hundredths));
+  const mode = (code, name, power = true) => {
+    s.receive(Buffer.of(1, code));
+    assert.equal(s.values.modeCode, code);
+    assert.equal(s.values.mode, name);
+    assert.equal(s.values.power, power);
+    assert.equal(s.values.heating, undefined);
+  };
+  mode(7, "manual");
+  target(25, 70);
+  assert.equal(s.values.targetTemperature, 25.7);
+  target(10, 0);
+  assert.equal(s.values.mode, "manual");
+  mode(2, "comfort");
+  mode(1, "eco");
+  assert.equal(s.values.targetTemperature, 10);
+  target(25, 20);
+  mode(7, "manual");
+  mode(0, "off", false);
+  assert.equal(s.values.targetTemperature, 25.2);
+  mode(7, "manual");
+  target(5, 0);
+  mode(4, "antiFrost");
+  target(10, 0);
+  mode(3, "turbo");
+  target(25, 10);
+  mode(7, "manual");
+  mode(5, "schedule");
+  target(24, 70);
+  mode(7, "manual");
+  assert.equal(s.values.targetTemperature, 24.7);
+  s.receive(Buffer.of(1, 6));
+  assert.equal(s.values.mode, "unknown");
+  assert.equal("power" in s.values, false);
+  assert.equal(s.supportsWrites, false);
+  assert.throws(
+    () => s.commands({ mode: "manual", targetTemperature: 25 }),
+    /Read-only/,
+  );
 });

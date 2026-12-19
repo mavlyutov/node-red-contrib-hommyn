@@ -52,6 +52,18 @@ function decimal(b: Buffer) {
     f = b[2];
   return (Math.abs(i) + (f & 127) / 100) * (i < 0 || f & 128 ? -1 : 1);
 }
+// Type 78, firmware 1.67. Confirmed inbound reports only.
+// Vacation opens a date picker. No corresponding code was observed.
+const thermostatModes: Readonly<Partial<Record<number, string>>> = {
+  0: "off",
+  1: "eco",
+  2: "comfort",
+  3: "turbo",
+  4: "antiFrost",
+  5: "schedule",
+  7: "manual",
+};
+
 export class DeviceState {
   values: State = {};
   private programs = new Map<number, Buffer>();
@@ -78,8 +90,11 @@ export class DeviceState {
         s.mode = p.modes[v] ?? "unknown";
         s.power = v !== 0;
       } else if (this.type === 78) {
-        // Manual mode can be idle. Mode alone does not report relay state.
-        s.mode = v === 7 ? "manual" : "unknown";
+        // Power here means the thermostat is enabled, not that the relay is on.
+        const mode = thermostatModes[v];
+        s.mode = mode ?? "unknown";
+        if (mode === undefined) delete s.power;
+        else s.power = mode !== "off";
       }
     } else if ((code === 2 || code === 20 || code === 19) && data.length >= 3) {
       s[

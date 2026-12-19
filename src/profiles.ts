@@ -77,6 +77,9 @@ export class DeviceState {
       if (p) {
         s.mode = p.modes[v] ?? "unknown";
         s.power = v !== 0;
+      } else if (this.type === 78) {
+        // Manual mode can be idle. Mode alone does not report relay state.
+        s.mode = v === 7 ? "manual" : "unknown";
       }
     } else if ((code === 2 || code === 20 || code === 19) && data.length >= 3) {
       s[

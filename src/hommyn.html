@@ -74,7 +74,7 @@ RED.nodes.registerType("hommyn-config",{
  }
 })
 RED.nodes.registerType("hommyn-device",{
- category:"network",color:"#95CFCD",icon:"bridge.svg",
+ category:"Hommyn",color:"#95CFCD",icon:"bridge.svg",
  defaults:{name:{value:""},device:{value:"",type:"hommyn-config",required:true}},
  inputs:1,outputs:2,outputLabels:["State","Events"],paletteLabel:"Hommyn Device",
  label:function(){return this.name||"Hommyn Device"}

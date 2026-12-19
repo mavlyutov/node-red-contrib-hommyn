@@ -149,10 +149,15 @@ test("Type 78 reports temperatures without inferring the sensor, relay or humidi
   assert.equal(state.receive(Buffer.of(19, 21, 50)), false);
   assert.deepEqual(state.values, {
     modeCode: 7,
+    mode: "manual",
     currentTemperature: 25.4,
     targetTemperature: 25,
     errorCode: 0,
   });
+  state.receive(Buffer.of(1, 8));
+  assert.equal(state.values.mode, "unknown");
+  assert.equal(state.values.modeCode, 8);
+  assert.equal(state.values.power, undefined);
   assert.throws(() => state.commands({ targetTemperature: 26 }), /Read-only/);
   const other = new DeviceState(69);
   other.receive(Buffer.of(19, 55, 0));

@@ -106,6 +106,9 @@ export = function (RED: Registry) {
       });
       this.send([null, { topic, payload: { event: status } }]);
     };
+    // Replay the latest snapshot once for consumers still starting up (e.g. HomeKit).
+    // Read it at delivery time so the replay cannot overwrite a newer report.
+    const replay = setTimeout(() => emitState(client.snapshot()), 8_000);
     client.on("state", emitState);
     client.on("status", event);
     this.on(
@@ -149,6 +152,7 @@ export = function (RED: Registry) {
       },
     );
     this.on("close", () => {
+      clearTimeout(replay);
       client.off("state", emitState);
       client.off("status", event);
       if (!client.listenerCount("state")) client.stop();

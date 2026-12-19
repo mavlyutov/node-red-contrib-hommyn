@@ -136,3 +136,25 @@ test("Unconfigured node waits for Share URL without sending requests", async () 
   assert.equal(calls, 0);
   client.stop();
 });
+test("Type 78 reports temperatures without inferring the sensor, relay or humidity", () => {
+  const state = new DeviceState(78);
+  for (const frame of [
+    [1, 7],
+    [2, 25, 0],
+    [20, 25, 40],
+    [7, 0],
+  ])
+    state.receive(Buffer.from(frame));
+  assert.equal(state.receive(Buffer.of(19, 0, 0)), false);
+  assert.equal(state.receive(Buffer.of(19, 21, 50)), false);
+  assert.deepEqual(state.values, {
+    modeCode: 7,
+    currentTemperature: 25.4,
+    targetTemperature: 25,
+    errorCode: 0,
+  });
+  assert.throws(() => state.commands({ targetTemperature: 26 }), /Read-only/);
+  const other = new DeviceState(69);
+  other.receive(Buffer.of(19, 55, 0));
+  assert.equal(other.values.humidity, 55);
+});

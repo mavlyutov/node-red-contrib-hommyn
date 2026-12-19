@@ -186,7 +186,7 @@ export class Client extends EventEmitter {
         if (!initialized && now - connectedAt >= 500) {
           initialized = true;
           // A read-only session must not set the appliance clock.
-          if (!this.settings.readOnly) {
+          if (!this.settings.readOnly && state.supportsWrites) {
             const time = Buffer.alloc(7);
             time[0] = 128;
             time.writeUInt32LE(Math.floor(now / 1000), 1);

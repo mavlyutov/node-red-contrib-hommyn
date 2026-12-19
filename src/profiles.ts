@@ -59,12 +59,18 @@ export class DeviceState {
   constructor(readonly type: number) {
     this.profile = profiles[type];
   }
+  get supportsWrites(): boolean {
+    return this.profile !== undefined;
+  }
   receive(data: Buffer): boolean {
     if (data.length < 2) return false;
     const p = this.profile,
       code = data[0],
       v = data[1],
       s = this.values;
+    // Type 78 uses a different set of sensor fields. Only report the
+    // observed mode, target, error and temperature. Sensor source is unknown.
+    if (this.type === 78 && ![1, 2, 7, 20].includes(code)) return false;
     const prev = JSON.stringify(s);
     if (code === 1) {
       s.modeCode = v;

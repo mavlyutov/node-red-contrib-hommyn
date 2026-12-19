@@ -7,9 +7,17 @@ const { Client } = require("../dist/client");
 const { advertisement } = require("../dist/discovery");
 
 // An independent simulated appliance uses standard Node crypto and loopback only.
-for (const protocol of [2, 3])
+for (const [protocol, type] of [
+  [2, 69],
+  [3, 15],
+  [2, 78],
+])
   test(
-    "UDP v" + protocol + " handshake, push, ACK and command validation",
+    "UDP v" +
+      protocol +
+      " type " +
+      type +
+      " handshake, push, ACK and command validation",
     { timeout: 4500 },
     async (t) => {
       const udp = dgram.createSocket("udp4");
@@ -18,8 +26,7 @@ for (const protocol of [2, 3])
       t.after(() => udp.close());
       const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
       const mac = "112233445566",
-        token = crypto.randomBytes(16),
-        type = protocol === 2 ? 69 : 15;
+        token = crypto.randomBytes(16);
       const device = advertisement(
         {
           vendor: "RusClimate",
@@ -113,7 +120,7 @@ for (const protocol of [2, 3])
         const plain = Buffer.concat([dec.update(p.subarray(4)), dec.final()]);
         assert.equal(plain[0], n);
         if (p[1] === 0) {
-          if (n === 0) send(37, 1, 1, 1);
+          if (n === 0) send(37, 1, 1, type === 78 ? 7 : 1);
           if (n === 37) acked = true;
           return;
         }
@@ -129,8 +136,10 @@ for (const protocol of [2, 3])
         assert.fail("appliance timed out");
       };
       client.start();
-      await waitFor(() => acked && client.snapshot().power);
-      if (readOnly) {
+      await waitFor(
+        () => acked && client.snapshot().modeCode === (type === 78 ? 7 : 1),
+      );
+      if (readOnly || type === 78) {
         assert.throws(() => client.command({ power: false }), /Read-only/);
         await new Promise((r) => setTimeout(r, 800));
         assert.equal(received.length, 0);

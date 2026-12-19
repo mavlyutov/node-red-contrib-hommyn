@@ -27,30 +27,30 @@ RED.nodes.registerType("hommyn-config",{
     if(parts[2].toLowerCase()!=="rusclimate"||!/^[a-f0-9]{12}$/.test(id)||
        !/^[0-9a-f]{32}$/i.test(url.searchParams.get("token")||""))throw Error()
    }catch{
-    hint.text("Проверьте ссылку из Hommyn.")
+    hint.text("Check the share URL from Hommyn.")
     return
    }
    if(!devices){if(!button.prop("disabled"))button.trigger("click");return}
    const d=devices.find(row=>row.mac===id&&row.type===type)
-   if(!d){hint.text("Прибор из ссылки не найден. Повторите поиск.");return}
+   if(!d){hint.text("The device in the share URL was not found. Try scanning again.");return}
    if(mac.val()&&mac.val()!==d.mac){
-    hint.text("Ссылка относится к другому прибору. Проверьте выбор.")
+    hint.text("This share URL is for a different device. Check your selection.")
     return
    }
    if(fingerprint.val()&&fingerprint.val()!==d.fingerprint){
-    hint.text("Изменился ключ. Проверьте прибор и выберите его вручную.")
+    hint.text("The device key has changed. Verify the device before selecting it again.")
     return
    }
    select.val(d.mac).trigger("change")
-   hint.text("Прибор найден · "+d.profile+" · "+d.ip)
+   hint.text("Device found · "+d.profile+" · "+d.ip)
   }
   link.on("input",matchLink)
   button.on("click",function(e){
    e.preventDefault()
    devices=null
    button.prop("disabled",true)
-   hint.text("Поиск по mDNS…")
-   select.empty().append(new Option("Выберите устройство",""))
+   hint.text("Scanning via mDNS…")
+   select.empty().append(new Option("Select a device",""))
    $.getJSON("hommyn/discover").done(function(rows){
     devices=rows
     for(const d of rows){
@@ -58,9 +58,9 @@ RED.nodes.registerType("hommyn-config",{
      $(option).data("device",d)
      select.append(option)
     }
-    hint.text(rows.length?"Найдено устройств — "+rows.length:"Нет объявлений Syncleo. Проверьте сеть Node-RED.")
+    hint.text(rows.length?"Devices found · "+rows.length:"No Syncleo devices found. Check the network connection on the Node-RED host.")
     matchLink()
-   }).fail(function(){hint.text("Ошибка поиска. Проверьте сеть и права редактора.")})
+   }).fail(function(){hint.text("Discovery failed. Check the network and your editor permissions.")})
     .always(function(){button.prop("disabled",false)})
   })
   select.on("change",function(){
@@ -68,7 +68,7 @@ RED.nodes.registerType("hommyn-config",{
    if(!d)return
    mac.val(d.mac).trigger("change")
    fingerprint.val(d.fingerprint).trigger("change")
-   hint.text("Ключ SHA-256 · "+d.fingerprint.slice(0,16)+"…")
+   hint.text("SHA-256 fingerprint · "+d.fingerprint.slice(0,16)+"…")
   })
   if(!mac.val())button.trigger("click")
  }
@@ -81,25 +81,53 @@ RED.nodes.registerType("hommyn-device",{
 })
 </script>
 <script type="text/html" data-template-name="hommyn-config">
- <div class="form-row"><label for="node-config-input-name">Имя</label><input type="text" id="node-config-input-name"></div>
- <div class="form-row"><label>Syncleo</label><button class="red-ui-button" id="hommyn-refresh">Найти устройства</button></div>
- <div class="form-row"><label for="hommyn-discovered">Устройство</label><select id="hommyn-discovered" style="width:70%"></select></div>
+ <div class="form-row"><label for="node-config-input-name">Name</label><input type="text" id="node-config-input-name"></div>
+ <div class="form-row"><label>Syncleo</label><button class="red-ui-button" id="hommyn-refresh">Find devices</button></div>
+ <div class="form-row"><label for="hommyn-discovered">Device</label><select id="hommyn-discovered" style="width:70%"></select></div>
  <div class="form-row"><label for="node-config-input-mac">MAC</label><input type="text" readonly id="node-config-input-mac"></div>
  <input type="hidden" id="node-config-input-fingerprint">
  <div id="hommyn-hint" class="form-row"></div>
- <div class="form-row"><label for="node-config-input-link">Share URL</label><input id="node-config-input-link" type="password" autocomplete="new-password" placeholder="Из приложения Hommyn"></div>
- <div class="form-row"><label></label><label style="width:auto" for="node-config-input-readOnly"><input type="checkbox" style="width:auto" id="node-config-input-readOnly"> Только чтение</label></div>
- <div class="form-tips">Вставьте ссылку «Поделиться» из Hommyn в Share URL. Дождитесь сообщения «Прибор найден». Для первой проверки оставьте режим чтения. Для термостата задавайте температуру в режиме manual.</div>
+ <div class="form-row"><label for="node-config-input-link">Share URL</label><input id="node-config-input-link" type="password" autocomplete="new-password" placeholder="Paste the URL from Hommyn"></div>
+ <div class="form-row"><label></label><label style="width:auto" for="node-config-input-readOnly"><input type="checkbox" style="width:auto" id="node-config-input-readOnly"> Read only</label></div>
+ <div class="form-tips">Paste the share URL from Hommyn and wait for <b>Device found</b>. Keep <b>Read only</b> enabled until you verify the readings. To change a thermostat setpoint, select manual mode.</div>
 </script>
 <script type="text/html" data-template-name="hommyn-device">
- <div class="form-row"><label for="node-input-name">Имя</label><input id="node-input-name" type="text"></div>
- <div class="form-row"><label for="node-input-device">Устройство</label><input id="node-input-device" type="text"></div>
+ <div class="form-row"><label for="node-input-name">Name</label><input id="node-input-name" type="text"></div>
+ <div class="form-row"><label for="node-input-device">Device</label><input id="node-input-device" type="text"></div>
+</script>
+<script type="text/html" data-help-name="hommyn-config">
+ <p>Choose a device on your local network. In Hommyn, open the device's access settings, tap Share and copy the link from the QR code screen. Paste it into <b>Share URL</b>.</p>
+ <p>The URL grants access to the device. Keep it in this credential field. Verify the device on a trusted network before accepting a new fingerprint.</p>
+ <p>Nodes using this configuration share one connection. <b>Read only</b> blocks control commands and clock updates.</p>
 </script>
 <script type="text/html" data-help-name="hommyn-device">
- <p>Локальное подключение к Syncleo. Первый выход передаёт состояние при изменениях, второй сообщает об ошибках и подключении.</p>
- <p>Через 8 секунд после запуска каждая нода Hommyn Device один раз повторно передаёт на первый выход актуальный снимок из памяти клиента. Это помогает HomeKit получить состояние после перезапуска. Отдельный Inject для этого не нужен. Если прибор ещё недоступен, нода передаёт <code>{"online":false}</code> и продолжает отправлять данные по мере подключения.</p>
- <p>Вход <code>msg.payload</code> принимает объект. Примеры <code>{"action":"getState"}</code>, <code>{"power":false}</code>, <code>{"mode":"manual","speed":3}</code>.</p>
- <p>Термостат типа 78 принимает <code>{"mode":"eco"}</code> или <code>{"mode":"manual","targetTemperature":25}</code>. Команда <code>{"action":"getThermostatReports"}</code> возвращает последние числовые отчёты на втором выходе.</p>
- <p>Для термостата типа 78 <code>power</code> означает включение прибора, а <code>heating</code> показывает нагрев по сообщению термостата. До получения этого сообщения поле отсутствует.</p>
- <p>getState возвращает накопленные данные. Событие acknowledged означает получение пакетов, фактическое состояние проверяйте на первом выходе.</p>
+ <p>Connects to a local Hommyn device over Syncleo UDP.</p>
+ <h3>Input</h3>
+ <dl class="message-properties">
+  <dt>payload <span class="property-type">object</span></dt>
+  <dd>Use <code>{"action":"getState"}</code> to read the cached snapshot. With writes enabled, use <code>{"power":false}</code> to turn a supported device off.</dd>
+ </dl>
+ <h3>Outputs</h3>
+ <ol class="node-ports">
+  <li>State
+   <dl class="message-properties"><dt>payload <span class="property-type">object</span></dt>
+    <dd>Current snapshot. Fields arrive separately. An offline device reports <code>{"online":false}</code>.</dd>
+   </dl>
+  </li>
+  <li>Events
+   <dl class="message-properties"><dt>payload.event <span class="property-type">string</span></dt>
+    <dd>Connection events, diagnostics and command errors. The <code>acknowledged</code> event confirms delivery. Check the State output to verify the result.</dd>
+   </dl>
+  </li>
+ </ol>
+ <h3>Startup</h3>
+ <p>Eight seconds after startup, the node sends the latest snapshot once more so downstream services such as HomeKit can recover their state. No Inject node is needed. If the device is offline, updates resume when it connects.</p>
+ <h3>Examples</h3>
+ <ul>
+  <li>Breezer (69) — <code>{"mode":"manual","speed":3}</code></li>
+  <li>Air conditioner (15) — <code>{"mode":"cool","targetTemperature":24}</code></li>
+  <li>Thermostat (78) — <code>{"mode":"eco"}</code> or <code>{"mode":"manual","targetTemperature":25}</code></li>
+ </ul>
+ <p>On a thermostat, <code>power</code> means the device is enabled. The read-only <code>heating</code> flag appears when the thermostat reports it. Leave it unknown until then.</p>
+ <p>Send <code>{"action":"getThermostatReports"}</code> or <code>{"action":"getThermostatTrace"}</code> to receive diagnostics on the Events output.</p>
 </script>

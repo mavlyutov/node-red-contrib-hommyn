@@ -26,3 +26,19 @@ test("Palette shows Hommyn Device under Hommyn and keeps credentials in config",
   assert.equal(config.category, "config");
   assert.equal(config.credentials.link.type, "password");
 });
+
+test("Both editor templates include English setup and runtime help", () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, "../dist/hommyn.html"),
+    "utf8",
+  );
+  for (const type of ["hommyn-config", "hommyn-device"]) {
+    assert.ok(html.includes(`data-template-name="${type}"`));
+    assert.ok(html.includes(`data-help-name="${type}"`));
+  }
+  assert.match(html, /Find devices/);
+  assert.match(html, /Read only/);
+  assert.match(html, /Device found/);
+  assert.match(html, /Eight seconds after startup/);
+  assert.doesNotMatch(html, /\p{Script=Cyrillic}/u);
+});

@@ -1,93 +1,176 @@
 # node-red-contrib-hommyn
 
-Локальные устройства Hommyn в Node-RED через Syncleo UDP. Версия 0.1.0-alpha.10. Пакет не требует MQTT, Home Assistant и Python. Сервисы Apple Home и преобразование характеристик остаются в вашем flow с NRCHKB.
+Monitor and control Hommyn devices from Node-RED over your local network. The **Hommyn Device** node discovers devices with mDNS and communicates directly over Syncleo UDP. It works without MQTT, Home Assistant or Python.
 
-## Что проверено
+This independent project supports breezers, air conditioners and thermostats. Start in read-only mode and compare the reported values with the Hommyn app before enabling commands. Device features vary by model and firmware.
 
-На macOS проверены сборка, установка архива в изолированный Node-RED 5.0.4, регистрация обеих нод, выдача шаблона редактора и поиск четырёх приборов через HTTP-обработчик ноды. Сессии UDP проверены на локальном симуляторе с тестовыми ключами. В сборке 0.1.0-alpha.2 на физических устройствах проверены подключение и получение состояния для типов 69, 15 и 78, а также смена скорости бризера типа 69. Не используйте эту сборку для автономного управления нагревом.
+[Download v0.1.0](https://github.com/mavlyutov/node-red-contrib-hommyn/releases/download/v0.1.0/node-red-contrib-hommyn-0.1.0.tgz) · [Device profiles](#device-profiles) · [HomeKit](#apple-home-with-nrchkb) · [Troubleshooting](#troubleshooting)
 
-## Установка и первая проверка
+## Install
 
-1. Используйте Node.js 22 или новее. Для разработки выполните `npm ci`, `npm test`, затем `npm run discover`. Последняя команда только ищет устройства. Для сборки архива выполните `npm pack`.
-2. В тестовом экземпляре Node-RED откройте Manage palette → Install → Upload module и выберите собранный .tgz, если загрузка разрешена. Альтернатива для отдельного тестового каталога Node-RED — `npm install /path/to/node-red-contrib-hommyn-0.1.0-alpha.10.tgz` в userDir перед запуском. Для установки зависимостей нужен доступ к npm или локальный кэш.
-3. Перетащите **Hommyn Device** из раздела **Hommyn** в палитре Node-RED, откройте конфигурацию и добавьте **hommyn-config**. Поиск запускается автоматически. Дождитесь выбора устройства по ссылке из следующего шага. Для повторного поиска нажмите «Найти устройства». При первом выборе сохраняется отпечаток ключа. Делайте это в доверенной сети.
-4. В приложении Hommyn откройте настройки прибора → управление доступом → поделиться. На экране QR-кода выберите передачу ссылки. Вставьте её только в поле Share URL. Дождитесь сообщения «Прибор найден». Ссылка даёт доступ к прибору. Не помещайте её в сообщения flow, отладочные логи, Git или чат. Используйте закрытый редактор Node-RED с защищённым соединением и настроенным хранилищем credentials.
-5. Оставьте «Только чтение». Подключите два выхода к отдельным Debug, выберите вывод msg.payload и выполните Deploy. Дождитесь показаний. Сравните их с приложением, измените скорость вручную в приложении и проверьте первый выход. Если виден только online, подтверждено подключение, но ещё нет значений.
-6. После проверки снимите «Только чтение» на одном бризере. Проверьте одну команду в ручном режиме и восстановите исходное значение. При включении записи клиент синхронизирует часы бризера и кондиционера. Часы термостата не изменяются.
+Use Node.js 22 or later. The Node-RED host needs IPv4 multicast access to `_syncleo._udp.local` on UDP port 5353 and access to each device's advertised UDP port.
 
-Одна конфигурация соответствует одному устройству. Несколько нод с общей конфигурацией используют одну сессию. При смене IP выполняется повторный поиск по MAC. Для обнаружения нужна видимость mDNS IPv4 (UDP 5353), для соединения нужен UDP-порт из объявления устройства. После сетевого сбоя повторное подключение начинается через 30 секунд. При смене ключа сначала проверьте прибор и только затем выберите его заново. При отказе авторизации проверьте ссылку и передеплойте конфигурацию.
+Download the `.tgz` asset from [GitHub Releases](https://github.com/mavlyutov/node-red-contrib-hommyn/releases). In Node-RED, open **Manage palette → Install → Upload module** and select the archive if uploads are enabled.
 
-## Сообщения
+Alternatively, run this command in your Node-RED user directory, then restart Node-RED.
 
-Через 8 секунд после запуска каждая нода Hommyn Device один раз повторно передаёт на первый выход актуальный снимок из памяти клиента. Это помогает HomeKit получить состояние после перезапуска. Отдельный Inject для этого не нужен. Если прибор ещё недоступен, нода передаёт `{"online":false}` и продолжает отправлять данные по мере подключения.
+```sh
+npm install https://github.com/mavlyutov/node-red-contrib-hommyn/releases/download/v0.1.0/node-red-contrib-hommyn-0.1.0.tgz
+```
 
-Передавайте объект в `msg.payload`. Примеры для Inject с типом JSON.
+The archive contains the compiled plugin. The GitHub source archives require a build. npm needs access to dependencies or a populated local cache.
 
-| Задача | Объект |
+## Connect a device
+
+1. Drag **Hommyn Device** from the **Hommyn** category into a flow. Open it and add a device configuration. Discovery starts automatically. Click **Find devices** to scan again.
+2. In the Hommyn app, open the device's access settings, tap **Share** and copy the share link from the QR code screen.
+3. Paste the link into **Share URL** and wait for **Device found**. Check the selected device. The configuration stores its MAC address and key fingerprint. Pair only on a trusted network.
+4. Keep **Read only** checked. Connect each output to a separate Debug node, select `msg.payload` and deploy. Change a setting in the app and watch the first output. Initial snapshots can be incomplete.
+5. To send commands, clear **Read only** for that device and deploy again. Start with one change and verify the resulting snapshot. In write mode the client also synchronizes the clock on supported breezers and air conditioners. It leaves the thermostat clock unchanged.
+
+**Protect the share URL.** Anyone with the link may gain access to the device. Store it only in the configuration's credential field. Keep it out of flow messages, logs, screenshots, issues and Git. Restrict access to the editor and protect the Node-RED credential store.
+
+Create one configuration per appliance. Nodes that use the same configuration share a session. The client looks up the device by MAC address on reconnect, so an IP address change does not require editing the flow.
+
+## Messages
+
+Send a JSON object in `msg.payload`. For manual testing, use an Inject node with the payload type set to JSON.
+
+| Action | Payload |
 | --- | --- |
-| Прочитать накопленный снимок без нового сетевого запроса | `{"action":"getState"}` |
-| Включить бризер в ручном режиме | `{"mode":"manual","speed":3}` |
-| Выбрать режим кондиционера | `{"mode":"cool","targetTemperature":24}` |
-| Выключить | `{"power":false}` |
+| Read the cached state without contacting the device | `{"action":"getState"}` |
+| Set a breezer to speed 3 | `{"mode":"manual","speed":3}` |
+| Cool to 24 °C | `{"mode":"cool","targetTemperature":24}` |
+| Set a thermostat to 25.5 °C | `{"mode":"manual","targetTemperature":25.5}` |
+| Select the Eco preset | `{"mode":"eco"}` |
+| Turn off a supported appliance | `{"power":false}` |
 
-Первый выход отправляет накопленный снимок при подключении и изменении полей. Первые сообщения могут быть неполными. При отключении передаётся только `{"online":false}`. Второй выход сообщает события в `msg.payload.event`, включая online, timeout, auth-failed, key-changed, check-credentials, not-found, acknowledged и command-error. Ошибки входа также доступны через Catch. Сообщение acknowledged подтверждает доставку пакетов. Проверяйте результат по фактическому состоянию. Команды внутри объекта отправляются по очереди, частичное применение возможно. Пока идёт отправка группы, новая команда отклоняется. Для ползунков полезна нода Delay с ограничением частоты и пропуском промежуточных значений.
+### Output 1 · State
 
-### Профили
+The node sends a snapshot when it connects and whenever reported fields change. A breezer snapshot might look like this.
 
-| Тип RusClimate | Команды для проверки |
+```json
+{
+  "online": true,
+  "deviceType": 69,
+  "power": true,
+  "mode": "manual",
+  "speed": 3,
+  "targetTemperature": 22
+}
+```
+
+Fields arrive independently. Check that a field exists before using it. Depending on the device, you may also receive `currentTemperature`, `humidity`, `co2`, `pm25`, `errorCode`, `filterRemaining`, `damperState`, `heaterInstalled` and `co2Installed`.
+
+Eight seconds after startup, each node replays its latest snapshot once. This gives downstream services such as HomeKit time to start. No startup Inject node is needed. An offline device reports `{"online":false}`. Keep its power state unknown until fresh reports arrive.
+
+### Output 2 · Events
+
+Read `msg.payload.event` for connection, delivery and diagnostic events. An `acknowledged` event confirms packet delivery. Verify the resulting state on output 1. Input errors emit `command-error` with a message and can also be handled by a Catch node.
+
+The client validates a command object before sending its packets in sequence. A connection failure can leave a batch partially applied. New commands are rejected while a batch is pending. For sliders, use a Delay node to limit the rate and drop intermediate values.
+
+## Device profiles
+
+| RusClimate type | Modes | Speed | Target temperature |
+| --- | --- | --- | --- |
+| Breezer (69) | `off`, `manual`, `auto`, `night`, `turbo`, `ventilation` | 1–7 in `manual` | 5–25 °C in whole degrees |
+| Air conditioner (15) | `off`, `auto`, `cool`, `dry`, `heat`, `fan` | 0–5 | 16–30 °C in whole degrees |
+| Thermostat (78) | `off`, `eco`, `comfort`, `turbo`, `antiFrost`, `schedule`, `manual` | — | 5–45 °C in 0.1 °C steps in `manual` |
+
+Other device types expose common fields in read-only mode. Unknown commands are rejected. Flows cannot send arbitrary UDP packets.
+
+- **Breezer** — `nightSpeed` accepts 1–3. The switches are `autoOffBacklight`, `sound` and `childLock`. Automatic mode requires a CO₂ sensor. Temperature control requires a heater.
+- **Air conditioner** — `swingHorizontal` and `swingVertical` accept 0–6. The switches are `backlight`, `ionization`, `night`, `turbo`, `energySaving`, `freezeProtection` and `selfClean`.
+- **Power** — use JSON booleans for all switches. When the device is off, `{"power":true}` selects `manual` on a breezer or thermostat and `auto` on an air conditioner. Specify `mode` explicitly when you need a particular mode.
+
+Send only the fields you want to change. Grouped settings become writable after the device reports the corresponding group. Editing schedules, resetting filters and changing melodies are unsupported.
+
+### Thermostat behavior
+
+These mode codes were observed on type 78 with firmware 1.67.
+
+| `modeCode` | 0 | 1 | 2 | 3 | 4 | 5 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `mode` | `off` | `eco` | `comfort` | `turbo` | `antiFrost` | `schedule` | `manual` |
+
+Vacation mode has no confirmed code. For unrecognized modes, the node retains `modeCode`, sets `mode` to `unknown` and omits `power`.
+
+To switch to manual control and change the setpoint, send `{"mode":"manual","targetTemperature":25}`. The client waits for the mode packet to be acknowledged before sending the temperature. A standalone `targetTemperature` command requires manual mode. Choosing a preset leaves its stored temperature unchanged. The tested thermostat retained its setpoint while off.
+
+With the floor sensor selected, `currentTemperature` is the floor reading. Check the source in the app for other sensor configurations. The plugin ignores field `0x13` on this model because its meaning is unconfirmed. Follow the limits for your floor covering and use the thermostat's own protection settings. Do not rely on this plugin as a heating safety controller.
+
+### Heating status
+
+`power` tells you whether the thermostat is enabled. The read-only `heating` flag comes from Syncleo report `0x42`, group `0x0A`. The tested thermostat reports `01` while heating and `00` otherwise. This reports thermostat activity without measuring electrical current.
+
+Setpoint and heating reports can arrive separately. Within the hysteresis band, identical temperatures can correspond to either heating state. Wait for a valid flag in the current session. A Function node can filter incomplete snapshots like this.
+
+```js
+const s = msg.payload;
+if (s?.online !== true || typeof s.heating !== "boolean") return null;
+return { payload: s.heating };
+```
+
+### Thermostat diagnostics
+
+Send either action to a connected type 78 device. Results appear on output 2.
+
+| Action | Result |
 | --- | --- |
-| 69, бризер | mode (off, manual, auto, night, turbo, ventilation), speed 1–7 в manual, targetTemperature 5–25 °C, nightSpeed 1–3, autoOffBacklight, sound, childLock |
-| 15, кондиционер | mode (off, auto, cool, dry, heat, fan), speed 0–5, targetTemperature 16–30 °C, backlight, ionization, night, turbo, swingHorizontal и swingVertical 0–6, energySaving, freezeProtection, selfClean |
-| 78, термостат | mode, power, targetTemperature (5–45 °C с шагом 0,1 °C по шкале приложения). Синхронизация часов отключена. |
-| Неизвестные типы | Только чтение общих полей. |
+| `{"action":"getThermostatReports"}` | `msg.payload.reports` contains the latest numeric reports for selected message types. |
+| `{"action":"getThermostatTrace"}` | `msg.payload.trace` contains up to 32 entries from the current session. |
 
-Для термостата типа 78 с прошивкой 1.67 по сообщениям состояния подтверждены следующие коды.
+Each trace entry starts with a Unix timestamp in milliseconds, a message code and the data length. A fourth number, when present, identifies a `0x42` group or a single-byte flag. A fifth number holds the value for a single-byte group report. The trace omits full packets.
 
-| modeCode | mode | Режим Hommyn |
-| --- | --- | --- |
-| 0 | off | Выключен |
-| 1 | eco | Eco |
-| 2 | comfort | Comfort |
-| 3 | turbo | Turbo |
-| 4 | antiFrost | Anti frost |
-| 5 | schedule | Schedule |
-| 7 | manual | Manual |
+## Apple Home with NRCHKB
 
-Для перехода на ручное управление используйте `{"mode":"manual","targetTemperature":25}`. Плагин сначала отправит режим, после подтверждения доставки отправит температуру. Отдельная команда `{"targetTemperature":25}` доступна только в manual. Команда `{"mode":"eco"}` выбирает предустановку без записи её температуры. При выключенном термостате `{"power":true}` выбирает manual. Передавайте только параметры, которые нужно изменить. Убедитесь, что уставка допустима для вашего покрытия. По запросу `{"action":"getThermostatReports"}` второй выход возвращает последние числовые сообщения выбранных типов для диагностики.
+Use [Node-RED HomeKit Bridged](https://nrchkb.github.io/) separately to expose HomeKit services. Your flow maps Hommyn snapshots to characteristics and HomeKit writes back to commands.
 
-### Состояние нагрева
+- Update only the characteristics present in the latest snapshot. Keep offline devices unavailable.
+- To prevent feedback loops, disable **Allow Message Passthrough** or accept writes only when `msg.hap?.session` is present.
+- For `Fanv2`, convert speeds 1–7 to percentages with `100 * speed / 7`. Use that same step for the slider. Round to the nearest speed on writes. Handle power separately and ignore missing speed values.
+- Preserve automatic mode during state updates. Wait for the next report before interpreting intermediate thermostat values.
 
-На термостате типа 78 с прошивкой 1.67 поле `msg.payload.heating` берётся непосредственно из сообщения Syncleo `0x42`, группа `0x0A`. Значение `01` означает «Идёт нагрев», `00` соответствует отсутствию нагрева. Это индикация термостата, электрический ток отдельно не измерялся. Команда записи в heating не поддерживается.
+## Troubleshooting
 
-До первого корректного сообщения в текущем сеансе поле отсутствует. При потере связи или отсутствии поля не подставляйте false. В Node-RED проверяйте `msg.payload.online === true && typeof msg.payload.heating === "boolean"`. При смене режима сначала может прийти новая уставка, затем флаг. Внутри зоны гистерезиса одинаковые температуры могут соответствовать обоим состояниям.
+| Event | What to check |
+| --- | --- |
+| `awaiting-link` or `check-credentials` | Paste a valid share URL for the selected device and redeploy the configuration. |
+| `discovery-error` or `not-found` | Confirm that Node-RED can receive IPv4 mDNS traffic from the device. Check the container network if applicable. |
+| `key-changed` | Verify the physical device before selecting it again to accept the new fingerprint. |
+| `auth-failed` | Check access in the app, replace the share link if needed and redeploy. |
+| `timeout`, `network-error` or `send-error` | Check UDP connectivity. After a network failure the client retries in 30 seconds. |
+| `command-error` | Check read-only mode, the active profile, field ranges and whether a previous command is pending. |
 
-Для проверки последовательности отчётов передайте `{"action":"getThermostatTrace"}`. Второй выход вернёт до 32 последних записей за текущую сессию. Каждая запись содержит время Unix в миллисекундах, код сообщения и длину данных. Четвёртое число, если есть, обозначает номер группы 0x42 или значение однобайтного флага. Пятое число для однобайтных отчётов группы 0x42 содержит значение. Полные пакеты не сохраняются.
+## Development
 
-Для Vacation код пока неизвестен. Для неизвестных кодов сохраняется modeCode, mode получает значение unknown, поле power отсутствует. Для известных режимов power означает, что термостат включён. Флаг heating поступает отдельно. Переключение режима и изменение targetTemperature могут приходить отдельными сообщениями. Уставка передаётся с дробной частью и сохранялась при выключении. При интеграции с HomeKit учитывайте переходные значения и не отправляйте их обратно на устройство.
+```sh
+npm ci
+npm test
+npm run discover
+npm pack
+```
 
-При управлении по датчику пола currentTemperature соответствует показанию пола с дробной частью. Для других настроек источник нужно сверить в Hommyn. Поле 0x13 пропускается, пока его назначение для этой модели не подтверждено.
+`npm test` builds the package and runs tests, including UDP simulations on `127.0.0.1`. The separate `discover` command scans the local network without sending control commands. The plugin has been tested with Node-RED 5.0.4. Earlier builds were tested on physical devices of types 69, 15 and 78.
 
-Все переключатели принимают true или false. Для бризера и кондиционера температуру задавайте целым числом. power=true для выключенного бризера выбирает manual, для кондиционера — auto. Предпочтительнее явно указывать mode. Составные настройки доступны только после получения группы от прибора. Поддержка зависит от комплектации и прошивки. Например, для auto бризеру нужен модуль CO₂. Неизвестные команды отклоняются. Произвольные UDP-пакеты из flow отправлять нельзя.
+| File | Purpose |
+| --- | --- |
+| `src/discovery.ts` | DNS-SD discovery and device advertisements |
+| `src/wire.ts` | Share URL validation and session handling with `node:crypto` |
+| `src/client.ts` | UDP connection, retries and command queue |
+| `src/profiles.ts` | State decoding and command validation by model |
+| `src/hommyn.ts` and `src/hommyn.html` | Node-RED runtime, editor and help |
+| `test/` | Automated tests and local device simulators |
 
-Помимо полей управления могут приходить currentTemperature, humidity, co2, pm25, errorCode, filterRemaining, damperState, heaterInstalled, co2Installed. Используйте только присутствующие и сверенные значения. Расписания, сброс фильтра, мелодии и специальные функции термостата пока не реализованы.
+## References
 
-### Связь с NRCHKB
+- [ASP-100 protocol notes](https://github.com/opensolutionshobby/asp-100-home-assistant/blob/main/PROTOCOL.md)
+- [ha-syncleo](https://github.com/DeKaN/ha-syncleo)
+- [pysyncleo 0.4.2](https://pypi.org/project/pysyncleo/0.4.2/)
+- [Syncleo](https://github.com/samoswall/Syncleo)
+- [NRCHKB output messages](https://nrchkb.github.io/wiki/nodes/output-messages/)
 
-Направляйте изменения первого выхода в HomeKit только при наличии соответствующего поля. Не преобразуйте отсутствие связи в выключение. На обратном пути отключите Allow Message Passthrough или проверяйте `msg.hap?.session`. Фильтруйте отсутствующую скорость и отдельно обрабатывайте выключение. Для Fanv2 переводите ступени 1–7 в проценты округлением `100 * speed / 7`. Не переводите автоматический режим в ручной при каждом обновлении состояния.
+## License
 
-## Разработка
-
-- `src/discovery.ts` собирает DNS-SD, SRV, A и TXT для _syncleo._udp.local.
-- `src/wire.ts` проверяет привязку ссылки и использует node:crypto.
-- `src/client.ts` управляет сессией, повторами и очередью пакетов.
-- `src/profiles.ts` описывает модели, допустимые параметры и обработку показаний.
-- `src/hommyn.ts` и `src/hommyn.html` подключают клиент к Node-RED.
-- `test/` содержит автономные проверки. Тесты UDP используют только 127.0.0.1.
-
-Открытые материалы для сверки протокола и совместимости
-
-- https://github.com/opensolutionshobby/asp-100-home-assistant/blob/main/PROTOCOL.md
-- https://github.com/DeKaN/ha-syncleo
-- https://pypi.org/project/pysyncleo/0.4.2/
-- https://github.com/samoswall/Syncleo
-- https://nrchkb.github.io/wiki/nodes/output-messages/
+[MIT](LICENSE)

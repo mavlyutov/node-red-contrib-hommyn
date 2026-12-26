@@ -135,7 +135,7 @@ test("Authentication and configuration errors do not schedule retries", async (t
   }
 });
 
-test("A transient failure does not turn a changed device key into a retryable session", async (t) => {
+test("A rotated key does not make a credential failure retryable", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let calls = 0;
   const client = new Client(
@@ -157,7 +157,7 @@ test("A transient failure does not turn a changed device key into a retryable se
     "discovering",
     "not-found",
     "discovering",
-    "key-changed",
+    "check-credentials",
   ]);
   assert.deepEqual(client.snapshot(), { online: false });
   assert.throws(() => client.command({ power: true }), /offline/);

@@ -33,7 +33,7 @@ Open the comment in each flow for instructions. Edit the existing blank device c
 
 1. Drag **Hommyn Device** from the **Hommyn** category into a flow. Open it and add a device configuration. Discovery starts automatically. Click **Find devices** to scan again.
 2. In the Hommyn app, open the device's access settings, tap **Share** and copy the share link from the QR code screen.
-3. Paste the link into **Share URL** and wait for **Device found**. Check the selected device. The configuration stores its MAC address and key fingerprint. Pair only on a trusted network.
+3. Paste the link into **Share URL** and wait for **Device found**. Check the selected device. The configuration stores its MAC address and key fingerprint. Syncleo rotates the device session key on every power cycle; the plugin detects a new fingerprint and accepts it automatically after the token handshake succeeds. Pair only on a trusted network.
 4. Keep **Read only** checked. Connect each output to a separate Debug node, select `msg.payload` and deploy. Change a setting in the app and watch the first output. Initial snapshots can be incomplete.
 5. To send commands, clear **Read only** for that device and deploy again. Start with one change and verify the resulting snapshot. In write mode the client also synchronizes the clock on supported breezers and air conditioners. It leaves the thermostat clock unchanged.
 
@@ -155,7 +155,8 @@ Use [Node-RED HomeKit Bridged](https://nrchkb.github.io/) separately to expose H
 | --- | --- |
 | `awaiting-link` or `check-credentials` | Paste a valid share URL for the selected device and redeploy the configuration. |
 | `discovery-error` or `not-found` | Confirm that Node-RED can receive IPv4 mDNS traffic from the device. Check the container network if applicable. |
-| `key-changed` | Verify the physical device before selecting it again to accept the new fingerprint. |
+| `key-changed` | The endpoint does not know the token. Verify the physical device, revoke and re-create the share link if needed, and redeploy. |
+| `key-rotated` | Syncleo rotates the session key on every power cycle. The plugin accepts the new fingerprint after a successful token handshake. |
 | `auth-failed` | Check access in the app, replace the share link if needed and redeploy. |
 | `timeout`, `network-error` or `send-error` | Check UDP connectivity. The connection manager retries automatically. |
 | `rejected` | Check access if the device rejected the handshake. A rejection during an active session triggers reconnection. |

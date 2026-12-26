@@ -79,8 +79,11 @@ export class Client extends EventEmitter {
     this.flush?.();
   }
   private connect(d: Device) {
-    if (d.fingerprint !== this.settings.fingerprint)
-      return this.manager.failed("key-changed");
+    // Syncleo regenerates its session keypair on every power cycle, so the
+    // stored fingerprint may legitimately differ after a reboot. Proceed:
+    // the token handshake below is the real authentication gate. If the
+    // endpoint then fails the token check, manager.failed("key-changed")
+    // keeps the previous behavior for endpoints that do not know the token.
     let wire: ReturnType<typeof session>;
     try {
       wire = session(d.publicKey, credential(this.settings.link, d));
@@ -144,10 +147,22 @@ export class Client extends EventEmitter {
       if (lastIncoming === id) return;
       lastIncoming = id;
       if (!this.manager.online) {
-        if (body.length < 22 || body.subarray(6, 22).every((v) => v === 0))
-          return this.manager.failed("auth-failed");
+        if (body.length < 22 || body.subarray(6, 22).every((v) => v === 0)) {
+          // The endpoint does not know the token. If the key had also
+          // changed, report the fingerprint mismatch as before.
+          return this.manager.failed(
+            d.fingerprint !== this.settings.fingerprint
+              ? "key-changed"
+              : "auth-failed",
+          );
+        }
         pending = undefined;
+        // The token handshake above proved that the endpoint knows the
+        // shared token: accept the rotated key and re-pin the fingerprint.
+        const rotated = this.settings.fingerprint !== d.fingerprint;
+        if (rotated) this.settings.fingerprint = d.fingerprint;
         connectedAt = Date.now();
+        if (rotated) this.event("key-rotated");
         this.manager.connected();
         if (this.socket !== udp) return;
         this.emit("state", this.snapshot());

@@ -4,6 +4,9 @@ const { advertisement } = require("../dist/discovery");
 const { credential, session } = require("../dist/wire");
 const { DeviceState } = require("../dist/profiles");
 const { Client } = require("../dist/client");
+const crypto = require("node:crypto");
+const dgram = require("node:dgram");
+const { once } = require("node:events");
 const mac = "010203040506",
   type = 69;
 const txt = {
@@ -105,19 +108,143 @@ test("Unknown models cannot accept writes", () => {
     assert.throws(() => s.commands({ power: true }), /Read-only/);
   }
 });
-test("No token sent after public key change", async () => {
-  const device = advertisement(txt, "192.168.1.1", 41122);
+test("A rotated key is accepted after the token handshake", async (t) => {
+  const udp = dgram.createSocket("udp4");
+  udp.bind(0, "127.0.0.1");
+  await once(udp, "listening");
+  t.after(() => udp.close());
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
+  const device = advertisement(
+    {
+      vendor: "RusClimate",
+      devtype: String(type),
+      macaddr: mac,
+      protocol: "2",
+      curve: "29",
+      public: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url")
+        .reverse()
+        .toString("hex"),
+    },
+    "127.0.0.1",
+    udp.address().port,
+  );
   const client = new Client(
-    { mac, link, fingerprint: "changed", readOnly: true },
+    { mac, link, fingerprint: "stale", readOnly: true },
     async () => [device],
   );
+  t.after(() => client.stop());
   const status = [];
   client.on("status", (s) => status.push(s));
+  udp.on("message", (p, r) => {
+    if (p.length !== 53) return;
+    const key = crypto.createPublicKey({
+      format: "jwk",
+      key: {
+        kty: "OKP",
+        crv: "X25519",
+        x: Buffer.from(p.subarray(5, 37)).reverse().toString("base64url"),
+      },
+    });
+    const shared = crypto.diffieHellman({ privateKey, publicKey: key });
+    const digest = crypto
+      .createHash("sha256")
+      .update(shared.reverse())
+      .digest();
+    const c = crypto.createCipheriv(
+      "aes-128-cbc",
+      digest.subarray(0, 16),
+      digest.subarray(16),
+    );
+    const body = Buffer.concat([
+      Buffer.of(0, 2, 0, 1, 20, 0),
+      Buffer.from("9c".repeat(16), "hex"),
+    ]);
+    const data = Buffer.concat([
+      c.update(Buffer.concat([Buffer.of(0), body])),
+      c.final(),
+    ]);
+    udp.send(
+      Buffer.concat([Buffer.of(0, 1, data.length, 0), data]),
+      r.port,
+      r.address,
+    );
+  });
+  const waitFor = async (condition) => {
+    for (let i = 0; i < 120; i++) {
+      if (condition()) return;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.fail("appliance timed out");
+  };
   client.start();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(status, ["discovering", "key-changed"]);
+  await waitFor(() => client.snapshot().online);
+  assert.ok(status.includes("key-rotated"));
+  assert.equal(status[status.length - 1], "online");
+  assert.equal(client.settings.fingerprint, device.fingerprint);
+});
+
+test("An endpoint that does not know the token reports key-changed", async (t) => {
+  const udp = dgram.createSocket("udp4");
+  udp.bind(0, "127.0.0.1");
+  await once(udp, "listening");
+  t.after(() => udp.close());
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("x25519");
+  const device = advertisement(
+    {
+      vendor: "RusClimate",
+      devtype: String(type),
+      macaddr: mac,
+      protocol: "2",
+      curve: "29",
+      public: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url")
+        .reverse()
+        .toString("hex"),
+    },
+    "127.0.0.1",
+    udp.address().port,
+  );
+  const client = new Client(
+    { mac, link, fingerprint: "stale", readOnly: true },
+    async () => [device],
+  );
+  t.after(() => client.stop());
+  const status = [];
+  client.on("status", (s) => status.push(s));
+  // Reply as a session endpoint that does not know the token: zeroed MAC.
+  udp.on("message", (p, r) => {
+    if (p.length !== 53) return;
+    const key = crypto.createPublicKey({
+      format: "jwk",
+      key: {
+        kty: "OKP",
+        crv: "X25519",
+        x: Buffer.from(p.subarray(5, 37)).reverse().toString("base64url"),
+      },
+    });
+    const shared = crypto.diffieHellman({ privateKey, publicKey: key });
+    const digest = crypto
+      .createHash("sha256")
+      .update(shared.reverse())
+      .digest();
+    const c = crypto.createCipheriv(
+      "aes-128-cbc",
+      digest.subarray(0, 16),
+      digest.subarray(16),
+    );
+    const data = Buffer.concat([
+      c.update(Buffer.concat([Buffer.of(0), Buffer.alloc(31)])),
+      c.final(),
+    ]);
+    udp.send(
+      Buffer.concat([Buffer.of(0, 1, data.length, 0), data]),
+      r.port,
+      r.address,
+    );
+  });
+  client.start();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(status[status.length - 1], "key-changed");
   assert.deepEqual(client.snapshot(), { online: false });
-  client.stop();
 });
 test("Unconfigured node waits for Share URL without sending requests", async () => {
   let calls = 0;

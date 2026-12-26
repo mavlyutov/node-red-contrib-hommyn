@@ -96,9 +96,12 @@ export = function (RED: Registry) {
       this.send([{ topic, payload }, null]);
     const event = (status: string) => {
       const live = status === "online" || status === "acknowledged";
-      const wait = ["discovering", "connecting", "awaiting-link"].includes(
-        status,
-      );
+      const wait = [
+        "discovering",
+        "connecting",
+        "awaiting-link",
+        "key-rotated",
+      ].includes(status);
       this.status({
         fill: live ? "green" : wait ? "yellow" : "red",
         shape: live ? "dot" : "ring",

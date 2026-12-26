@@ -122,6 +122,9 @@ RED.nodes.registerType("hommyn-device",{
  </ol>
  <h3>Startup</h3>
  <p>Eight seconds after startup, the node sends the latest snapshot once more so downstream services such as HomeKit can recover their state. No Inject node is needed. If the device is offline, updates resume when it connects.</p>
+ <h3>Automatic reconnection</h3>
+ <p>After a discovery or network failure, the node waits 5, 10, 20, 40, 80 and 160 seconds, then 5 minutes between attempts. Every attempt discovers the device again. A successful connection resets the delay. Pending commands are discarded on disconnect.</p>
+ <p>A changed key, invalid credentials or a rejected handshake stops retries. Check the Events output and verify the device configuration.</p>
  <h3>Examples</h3>
  <ul>
   <li>Breezer (69) — <code>{"mode":"manual","speed":3}</code></li>

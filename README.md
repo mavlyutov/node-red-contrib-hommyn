@@ -39,7 +39,15 @@ Open the comment in each flow for instructions. Edit the existing blank device c
 
 **Protect the share URL.** Anyone with the link may gain access to the device. Store it only in the configuration's credential field. Keep it out of flow messages, logs, screenshots, issues and Git. Restrict access to the editor and protect the Node-RED credential store.
 
-Create one configuration per appliance. Nodes that use the same configuration share a session. The client looks up the device by MAC address on reconnect, so an IP address change does not require editing the flow.
+Create one configuration per appliance. Nodes using the same configuration share a connection manager, a UDP session and one retry timer.
+
+### Automatic reconnection
+
+The first connection attempt starts immediately. After a discovery or network failure, the manager waits 5, 10, 20, 40, 80 and 160 seconds, then 5 minutes after each further failure. Each delay starts when the previous attempt fails. Every attempt runs mDNS discovery again to pick up a new IP address or UDP port. A successful session resets the next delay to 5 seconds.
+
+The node reports `{"online":false}` while disconnected. After reconnecting, it sends fresh state as reports arrive. It discards pending commands on disconnect. Check the current state before resending a command.
+
+A changed device key, invalid credentials or a rejected handshake stops automatic retries. Check the Events output and follow [Troubleshooting](#troubleshooting).
 
 ## Messages
 
@@ -149,7 +157,8 @@ Use [Node-RED HomeKit Bridged](https://nrchkb.github.io/) separately to expose H
 | `discovery-error` or `not-found` | Confirm that Node-RED can receive IPv4 mDNS traffic from the device. Check the container network if applicable. |
 | `key-changed` | Verify the physical device before selecting it again to accept the new fingerprint. |
 | `auth-failed` | Check access in the app, replace the share link if needed and redeploy. |
-| `timeout`, `network-error` or `send-error` | Check UDP connectivity. After a network failure the client retries in 30 seconds. |
+| `timeout`, `network-error` or `send-error` | Check UDP connectivity. The connection manager retries automatically. |
+| `rejected` | Check access if the device rejected the handshake. A rejection during an active session triggers reconnection. |
 | `command-error` | Check read-only mode, the active profile, field ranges and whether a previous command is pending. |
 
 ## Development
@@ -167,7 +176,8 @@ npm pack
 | --- | --- |
 | `src/discovery.ts` | DNS-SD discovery and device advertisements |
 | `src/wire.ts` | Share URL validation and session handling with `node:crypto` |
-| `src/client.ts` | UDP connection, retries and command queue |
+| `src/connection-manager.ts` | Discovery, connection lifecycle and retry scheduling |
+| `src/client.ts` | UDP session, packet delivery and command queue |
 | `src/profiles.ts` | State decoding and command validation by model |
 | `src/hommyn.ts` and `src/hommyn.html` | Node-RED runtime, editor and help |
 | `test/` | Automated tests and local device simulators |

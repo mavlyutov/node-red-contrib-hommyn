@@ -2,16 +2,18 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const dgram = require("node:dgram");
+const { setTimeout: realTimeout } = require("node:timers");
 const { once } = require("node:events");
 const { Client } = require("../dist/client");
 const { advertisement } = require("../dist/discovery");
 
 // An independent simulated appliance uses standard Node crypto and loopback only.
-for (const [protocol, type, locked] of [
+for (const [protocol, type, locked, reconnect] of [
   [2, 69],
   [3, 15],
   [2, 78, true],
   [2, 78, false],
+  [2, 69, false, true],
 ])
   test(
     "UDP v" +
@@ -19,10 +21,12 @@ for (const [protocol, type, locked] of [
       " type " +
       type +
       (locked ? " locked" : "") +
-      " handshake, push, ACK and command validation",
+      (reconnect
+        ? " recovers after a timeout without replaying commands"
+        : " handshake, push, ACK and command validation"),
     { timeout: 4500 },
     async (t) => {
-      const udp = dgram.createSocket("udp4");
+      let udp = dgram.createSocket("udp4");
       udp.bind(0, "127.0.0.1");
       await once(udp, "listening");
       t.after(() => udp.close());
@@ -46,6 +50,10 @@ for (const [protocol, type, locked] of [
         "127.0.0.1",
         udp.address().port,
       );
+      let lookups = 0;
+      if (reconnect) {
+        t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+      }
       const readOnly = protocol === 3 || !!locked;
       const client = new Client(
         {
@@ -60,7 +68,7 @@ for (const [protocol, type, locked] of [
             "?token=" +
             token.toString("hex"),
         },
-        async () => [device],
+        async () => (reconnect && ++lookups === 1 ? [] : [device]),
       );
       t.after(() => client.stop());
       let rx,
@@ -69,8 +77,14 @@ for (const [protocol, type, locked] of [
       function rotated(k, n) {
         return Buffer.from([...k.slice(n), ...k.slice(0, n)]);
       }
+      let silent = false,
+        dropped = 0;
       const received = [];
-      udp.on("message", (p, r) => {
+      const respond = (p, r) => {
+        if (silent) {
+          dropped++;
+          return;
+        }
         const send = (n, kind, ...bytes) => {
           const c = crypto.createCipheriv(
             "aes-128-cbc",
@@ -130,19 +144,62 @@ for (const [protocol, type, locked] of [
         send(n, 0);
         if (plain[1] === 15) send(38, 1, 15, plain[2]);
         if (type === 78) send(37 + n, 1, ...plain.subarray(1));
-      });
+      };
+      udp.on("message", respond);
       const waitFor = async (condition) => {
         for (let i = 0; i < 120; i++) {
           if (condition()) return;
-          await new Promise((r) => setTimeout(r, 20));
+          await new Promise((r) => realTimeout(r, 20));
         }
         assert.fail("appliance timed out");
       };
+      const events = [];
+      client.on("status", (s) => events.push(s));
       client.start();
+      if (reconnect) {
+        await waitFor(() => events.includes("not-found"));
+        t.mock.timers.tick(5000);
+      }
       await waitFor(
         () => acked && client.snapshot().modeCode === (type === 78 ? 7 : 1),
       );
-      if (readOnly) {
+      if (reconnect) {
+        t.mock.timers.tick(500);
+        await waitFor(() => received.length === 1);
+        assert.equal(received[0][0], 128);
+        silent = true;
+        client.command({ mode: "manual", speed: 4 });
+        for (let i = 0; i < 18; i++) t.mock.timers.tick(250);
+        assert.equal(events.at(-1), "timeout");
+        assert.deepEqual(client.snapshot(), { online: false });
+        assert.throws(() => client.command({ speed: 3 }), /offline/);
+        // The socket delivers datagrams in real time, independently of the fake clock.
+        await waitFor(() => dropped === 3);
+        const previous = udp;
+        udp = dgram.createSocket("udp4");
+        udp.bind(0, "127.0.0.1");
+        await once(udp, "listening");
+        previous.close();
+        udp.on("message", respond);
+        device.port = udp.address().port;
+        t.mock.timers.tick(4999);
+        assert.equal(lookups, 2);
+        acked = false;
+        silent = false;
+        t.mock.timers.tick(1);
+        await waitFor(() => acked && client.snapshot().modeCode === 1);
+        assert.equal(lookups, 3);
+        assert.equal(events.filter((s) => s === "online").length, 2);
+        t.mock.timers.tick(500);
+        await waitFor(() => received.length >= 2);
+        // Only the two clock updates should have arrived across both sessions.
+        client.command({ speed: 2 });
+        await waitFor(() => client.snapshot().speed === 2);
+        assert.deepEqual(
+          received.map((b) => b[0]),
+          [128, 128, 15],
+        );
+      } else if (readOnly) {
         assert.throws(() => client.command({ power: false }), /Read-only/);
         await new Promise((r) => setTimeout(r, 800));
         assert.equal(received.length, 0);
